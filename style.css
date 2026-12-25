@@ -126,3 +126,27 @@ nav button[aria-current]{color:#fff}nav button[aria-current] .ic{background:#fff
 #aviso:empty{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .resultado{border:2px solid var(--t);margin:0 0 16px}.resultado ul{padding-left:20px;margin:12px 0}.resultado li{margin:5px 0}
+/* desembolso */
+.pagina.segue{padding-top:0}.seg{display:flex;gap:4px;background:var(--b);border-radius:16px;padding:4px;margin:14px 0 18px}
+.seg button{flex:1;justify-content:center;background:none}.seg [aria-pressed=true]{background:var(--c);color:#fff}
+.saldo{background:#17614a;color:#fff;border-radius:26px;padding:20px}.saldo small{font-size:15px;font-weight:600}.saldo>p{font:700 clamp(36px,12vw,48px)/1.05 Gabarito,sans-serif;margin:4px 0;font-variant-numeric:tabular-nums}
+.saldo .barra{background:#ffffff38;height:16px;gap:0;margin:16px 0 0}.saldo .barra .g{background:#ffd58a}.saldo .barra .f{background:#ffffff8c}
+.saldo dl{display:flex;justify-content:space-between;gap:12px;margin:12px 0 18px}.saldo dt{color:#fff}.saldo dd{font:700 18px/1.2 Gabarito,sans-serif}
+.saldo dl div::before{content:"";display:block;width:26px;height:6px;border-radius:3px;margin-bottom:5px;background:#ffd58a}.saldo dl div:nth-child(2)::before{background:#ffffff8c}.saldo dl div:nth-child(3)::before{background:#ffffff38}
+.saldo button{width:100%;justify-content:center;min-height:54px;background:#fff;color:#17614a}.saldo+.alerta{margin-top:14px}
+.dia{width:48px;height:52px;border-radius:15px;background:var(--b);color:var(--t);display:grid;place-content:center;text-align:center;font-size:13px;font-weight:650;flex:none}.dia b{font:700 19px/1.1 Gabarito,sans-serif}
+.gasto summary small,.cat small,.lanc small,.previsto small{display:block;font-size:15px;font-weight:400;color:var(--suave)}.neg{color:var(--local)}
+.lanc,.cat{display:grid;grid-template-columns:42px minmax(0,1fr) auto auto;gap:11px;align-items:center;padding:9px 0}.lanc button{width:44px;padding:0;justify-content:center}
+.lanc .ico,.previsto .ico,.cat .ico{width:42px;height:42px;border-radius:13px}
+.previsto{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:4px 11px;align-items:center;padding:11px 0}.previsto+.previsto,.lanc+.lanc{border-top:1px solid var(--linha)}
+.previsto>span,.cat>span{text-align:right;font-variant-numeric:tabular-nums;max-width:128px}.previsto label{grid-column:2/-1;display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px}
+.previsto input{width:24px;height:24px;accent-color:#1c8a5a;margin:0}.dentro>button{margin-top:10px}
+.cat s{display:block;position:relative;height:9px;border-radius:5px;margin-top:6px;text-decoration:none}.cat s i,.cat s u{position:absolute;inset:0 auto 0 0;border-radius:5px}.cat s i{background:var(--linha)}.cat s u{background:#1c8a5a}
+.campo{display:block;font-weight:650;font-size:16px;margin:14px 0}.campo input,.campo select{display:block;width:100%;min-height:50px;margin-top:6px;font:inherit;font-size:18px;font-weight:500;border:1.5px solid var(--linha);border-radius:15px;padding:10px 14px;background:var(--papel);color:var(--tinta)}
+.campo .grande{font:700 34px/1.2 Gabarito,sans-serif}
+#gasto{width:min(100%,560px);max-width:none;max-height:calc(100dvh - env(safe-area-inset-top) - 16px);margin:auto auto 0;border:0;border-radius:28px 28px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 20px);background:var(--fundo);color:var(--tinta);overflow:auto}
+#gasto::backdrop{background:#1a0c1499}#gasto header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}#gasto h2{margin:0}#gasto header button{width:44px;padding:0;justify-content:center}
+.opcoes{display:flex;flex-wrap:wrap;gap:8px}.opcoes label{position:relative;flex:1 1 auto}.opcoes input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0}
+.opcoes span{display:flex;gap:7px;align-items:center;justify-content:center;min-height:46px;border-radius:14px;background:var(--papel);border:1.5px solid var(--linha);padding:8px 11px;font-weight:600;font-size:16px}
+.opcoes input:checked+span{background:var(--c);border-color:var(--c);color:#fff}.opcoes input:focus-visible+span{outline:3px solid var(--t);outline-offset:2px}
+.erro{color:var(--local);font-weight:600;margin:10px 0 0}.apaga{width:100%;justify-content:center;margin-top:8px}

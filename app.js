@@ -30,7 +30,7 @@ const ler = k => tx(['kv'], 'readonly', s => s.get(k));
 const gravar = (k, v) => tx(['kv'], 'readwrite', s => s.put(v, k));
 
 /* ---------- estado ---------- */
-let trip, importado, importando = false, resultado = null, docs = [], marcas = {}, notas = {}, aba = 'dias', diaSel = null, usarNoNavegador = false;
+let trip, caixa, subCusto = 'caixa', importado, importando = false, resultado = null, docs = [], marcas = {}, notas = {}, aba = 'dias', diaSel = null, usarNoNavegador = false;
 const instalado = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const ehIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -43,6 +43,7 @@ function aviso(t, fica) { $('#aviso').textContent = t; clearTimeout(avisoT); if 
 
 async function carregar() {
   trip = await ler('trip'); marcas = await ler('marcas') || {}; notas = await ler('notas') || {}; importado = await ler('importado');
+  caixa = { inicio: null, incl: {}, l: [], ...(await ler('caixa')) };
   docs = ((await tx(['docs'], 'readonly', s => s.getAll())) || []).map(({ bytes, ...d }) => d)
     .sort((a, b) => (a.data || '9').localeCompare(b.data || '9') || a.nome.localeCompare(b.nome));
 }
@@ -186,15 +187,112 @@ function deslocamentos(dia) {
 }
 const medio = l => l.reduce((t, x) => t + (x.min + x.max) / 2, 0);
 function telaCustos() {
+  if (!trip.desembolso) return telaTransporte();
+  const b = (k, t) => `<button data-sub="${k}" aria-pressed="${k === subCusto}">${t}</button>`;
+  return `<div class="pagina"><h1>Custos</h1><div class="seg" role="group" aria-label="O que mostrar">${b('caixa', 'Desembolso')}${b('transporte', 'Transporte')}</div></div>${subCusto === 'caixa' ? telaCaixa() : telaTransporte()}`;
+}
+function telaTransporte() {
   const c = trip.custos, cidades = [...new Set(c.locais.map(x => x.cidade))].map(k => { const l = c.locais.filter(x => x.cidade === k); return { k, l, m: medio(l) }; });
   const me = medio(c.entre), ml = medio(c.locais), maior = Math.max(1, ...cidades.map(x => x.m));
-  return `<div class="pagina"><h1>Custos</h1><p class="suave">Transporte para os três</p><p class="total">${soma([...c.locais, ...c.entre])}</p>
+  return `<div class="pagina${trip.desembolso ? ' segue' : ''}">${trip.desembolso ? '' : '<h1>Custos</h1>'}<p class="suave">Transporte para os três</p><p class="total">${soma([...c.locais, ...c.entre])}</p>
   <div class="barra" aria-hidden="true"><i class="entre" style="flex:${me}"></i><i class="local" style="flex:${ml}"></i></div>
   <dl class="totais"><div class="entre"><dt>Entre cidades</dt><dd>${soma(c.entre)}</dd></div><div class="local"><dt>Transporte local</dt><dd>${soma(c.locais)}</dd></div></dl>
   <h2>Entre cidades</h2>${c.entre.map(x => `<div class="custo tem-ico"><i class="ico ${cor(corDoDia(x.d))}">${icone(icoDe({ t: x.t + ' ' + x.como }, 'route'))}</i>${linhaCusto(x, true).replace('<div class="custo">', '')}`).join('')}
   <h2>Transporte local</h2><p class="suave">Toque na cidade para ver cada trecho.</p>
   ${cidades.map(({ k, l, m }) => `<details class="gasto ${cor(l[0].cor)}"><summary><i class="mini">${cena(l[0].cor)}</i><span><b>${esc(k)}</b><s style="width:${Math.max(4, m / maior * 100)}%"></s></span><b>${soma(l)}</b>${seta}</summary>${l.map(x => linhaCusto(x, true)).join('')}</details>`).join('')}
   <p class="suave">${esc(c.n)}</p><p class="suave">${esc(c.fora)}</p></div>`;
+}
+
+/* ---------- desembolso ---------- */
+const CAT = { alimentacao: ['Alimentação', 'utensils'], transporte: ['Transporte', 'train-front'], ingressos: ['Ingressos', 'ticket'], hospedagem: ['Hospedagem', 'bed-double'], compras: ['Compras', 'wallet'], outros: ['Outros', 'coins'] };
+const SIMB = { EUR: '€', GBP: '£', CHF: 'CHF\u00a0', BRL: 'R$\u00a0' };
+const n2 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const din = (v, m = 'EUR') => (v < 0 ? '−' : '') + SIMB[m] + n2(Math.abs(v));
+const eu = v => (v < 0 ? '−' : '') + '€' + Math.round(Math.abs(v)).toLocaleString('pt-BR');
+const faixaEu = (a, b) => Math.round(a) === Math.round(b) ? eu(a) : `${eu(a)} a ${eu(b).replace('€', '')}`;
+const emEuro = (v, m) => v * trip.desembolso.cambio[m] / trip.desembolso.cambio.EUR;
+const inicioCaixa = () => caixa.inicio ?? trip.desembolso.base;
+const naCarteira = i => i.quando !== 'pago' && (caixa.incl[i.id] ?? i.quando === 'viagem');
+const somaEu = (l, k) => l.reduce((t, i) => t + emEuro(i[k], i.moeda), 0);
+const gastoEu = l => l.reduce((t, x) => t + emEuro(x.v, x.m), 0);
+const guardarCaixa = () => gravar('caixa', caixa).catch(() => aviso('O gasto não foi guardado. Tente de novo.', true));
+
+/* Dia passado vale o que foi gasto; hoje e adiante vale o previsto, descontado o que já saiu no dia. */
+function projetar() {
+  const hoje = hojeISO(), itens = trip.desembolso.itens.filter(naCarteira), da = caixa.l.filter(x => !x.fora);
+  let a = inicioCaixa(), b = a;
+  const dias = [...new Set([...trip.dias.map(d => d.d), ...itens.map(i => i.d), ...caixa.l.map(x => x.d)])].sort().map(d => {
+    const prev = itens.filter(i => i.d === d), g = gastoEu(da.filter(x => x.d === d)), mn = somaEu(prev, 'min'), mx = somaEu(prev, 'max');
+    a -= d < hoje ? g : Math.max(g, mn); b -= d < hoje ? g : Math.max(g, mx);
+    return { d, prev, g, mn, mx, max: a, min: b, passou: d < hoje };
+  });
+  return { dias, agora: inicioCaixa() - gastoEu(da), gasto: gastoEu(da), max: a, min: b };
+}
+const linhaGasto = x => `<div class="lanc"><i class="ico">${icone(CAT[x.cat]?.[1] || 'coins')}</i><div><b>${esc(x.t || CAT[x.cat]?.[0])}</b><small>${x.fora ? 'Fora da carteira' : 'Saiu da carteira'}${x.m !== 'EUR' ? ` · ${din(emEuro(x.v, x.m))}` : ''}</small></div><b>${din(x.v, x.m)}</b><button data-editar="${esc(x.id)}" aria-label="Editar ${esc(x.t || 'gasto')}">${icone('pencil', 19)}</button></div>`;
+const valorPrev = i => i.vt ? esc(i.vt) : i.min === i.max ? din(i.min, i.moeda) : `${din(i.min, i.moeda)} a ${n2(i.max)}`;
+const BASE = { oficial: 'Fonte oficial', secundaria: 'Fonte secundária', estimativa: 'Estimativa' };
+const linhaPrev = (i, troca) => `<div class="previsto"><i class="ico">${icone(i.cat === 'transporte' ? icoDe({ t: i.t + ' ' + (i.n || '') }, 'train-front') : CAT[i.cat]?.[1] || 'coins')}</i><div><b>${esc(i.t)}</b><small>${i.link ? `<a target="_blank" rel="noopener" href="${esc(web(i.link))}">${BASE[i.base]}</a>` : BASE[i.base] || ''}${i.n ? ' · ' + esc(i.n) : ''}</small></div><span><b>${valorPrev(i)}</b>${i.moeda !== 'EUR' && !i.vt ? `<small>${faixaEu(emEuro(i.min, i.moeda), emEuro(i.max, i.moeda))}</small>` : ''}</span>${troca ? `<label><input type="checkbox" data-incl="${esc(i.id)}"${naCarteira(i) ? ' checked' : ''}><span>Pagar com os ${eu(inicioCaixa())}</span></label>` : ''}</div>`;
+function telaCaixa() {
+  const p = projetar(), D = trip.desembolso, ini = inicioCaixa(), falta = p.min < 0;
+  const antes = D.itens.filter(i => i.quando === 'antes' || (i.quando === 'viagem' && i.cat === 'ingressos')), pagos = D.itens.filter(i => i.quando === 'pago'), foraL = caixa.l.filter(x => x.fora);
+  const cats = Object.keys(CAT).map(k => { const l = D.itens.filter(i => i.cat === k && naCarteira(i)); return { k, mn: somaEu(l, 'min'), mx: somaEu(l, 'max'), g: gastoEu(caixa.l.filter(x => x.cat === k && !x.fora)) }; }).filter(c => c.mx || c.g);
+  const maior = Math.max(1, ...cats.map(c => Math.max(c.mx, c.g)));
+  const pc = v => Math.max(0, Math.min(100, v / ini * 100));
+  return `<div class="pagina segue">
+  <section class="saldo"><small>Saldo na carteira</small><p>${din(p.agora)}</p><small>de ${eu(ini)} levados, cerca de ${rs(p.agora * D.cambio.EUR)}</small>
+    <div class="barra" aria-hidden="true"><i class="g" style="width:${pc(p.gasto)}%"></i><i class="f" style="width:${pc(p.agora - p.min)}%"></i></div>
+    <dl><div><dt>Gasto</dt><dd>${eu(p.gasto)}</dd></div><div><dt>Ainda previsto</dt><dd>${faixaEu(p.agora - p.max, p.agora - p.min)}</dd></div><div><dt>${p.max < 0 ? 'Falta' : 'Sobra'}</dt><dd>${p.max < 0 ? faixaEu(-p.max, -p.min) : `${eu(p.min)} a ${eu(p.max)}`}</dd></div></dl>
+    <button data-acao="lancar">${icone('plus')}Lançar gasto</button></section>
+  ${falta ? `<div class="alerta">${icone('info')}<span>${p.max < 0 ? 'O previsto passa do valor levado.' : 'No valor máximo, o previsto passa do valor levado.'}</span></div>` : ''}
+  <h2>Dia a dia</h2><p class="suave">O saldo ao lado supõe o valor máximo previsto.</p>
+  ${p.dias.map(x => { const dd = trip.dias.find(d => d.d === x.d), l = caixa.l.filter(y => y.d === x.d); return `<details class="gasto ${cor(dd?.cor)}"><summary><i class="dia">${esc(fmt(x.d, { weekday: 'short' }).replace('.', ''))}<b>${+x.d.slice(8)}</b></i><span><b>${esc(dd?.cidade || dm(x.d))}</b><small>${x.g ? `Gasto ${eu(x.g)}${x.passou ? '' : `, previsto ${faixaEu(x.mn, x.mx)}`}` : x.mx ? `Previsto ${faixaEu(x.mn, x.mx)}` : 'Nada previsto'}</small></span><b class="${x.min < 0 ? 'neg' : ''}">${eu(x.min)}</b>${seta}</summary><div class="dentro">
+    ${l.length ? `<h4>Lançado</h4>${l.map(linhaGasto).join('')}` : ''}${x.prev.length ? `<h4>Previsto</h4>${x.prev.map(i => linhaPrev(i)).join('')}` : ''}
+    <button data-acao="lancar" data-no="${esc(x.d)}">${icone('plus', 19)}Lançar neste dia</button></div></details>`; }).join('')}
+  ${cats.length ? `<h2>Por categoria</h2><div class="bloco">${cats.map(c => `<div class="cat"><i class="ico">${icone(CAT[c.k][1])}</i><div><b>${CAT[c.k][0]}</b><s><i style="width:${Math.min(c.mx, maior) / maior * 100}%"></i><u style="width:${Math.min(c.g, maior) / maior * 100}%"></u></s></div><span><b>${eu(c.g)}</b><small>de ${faixaEu(c.mn, c.mx)}</small></span></div>`).join('')}</div>` : ''}
+  ${antes.length ? `<h2>Ingressos e trechos longos</h2><p class="suave">Marcado sai dos ${eu(ini)}. Desmarcado é compra no cartão, à parte: ${faixaEu(somaEu(antes.filter(i => !naCarteira(i)), 'min'), somaEu(antes.filter(i => !naCarteira(i)), 'max'))}.</p><div class="bloco">${antes.map(i => linhaPrev(i, true)).join('')}</div>` : ''}
+  ${pagos.length ? `<h2>Já pago</h2><div class="bloco">${pagos.map(i => linhaPrev(i)).join('')}</div>` : ''}
+  ${foraL.length ? `<p class="suave">Lançado fora da carteira: ${din(gastoEu(foraL))}.</p>` : ''}
+  <h2>Ajustes</h2><div class="bloco"><label class="campo">Valor levado, em euros<input id="cxInicio" inputmode="decimal" value="${esc(n2(ini))}"></label>
+    <p class="suave">Câmbio usado: £1 = ${din(emEuro(1, 'GBP'))}, CHF 1 = ${din(emEuro(1, 'CHF'))} e €1 = ${din(D.cambio.EUR, 'BRL')}. Tarifas do cartão e IOF ficam fora.</p>
+    ${(D.notas || []).map(t => `<p class="suave">${esc(t)}</p>`).join('')}
+    <p class="suave">Os gastos ficam só neste aparelho. Escolham um iPhone para lançar.</p>
+    ${caixa.l.length ? `<div class="acoes"><button data-acao="copiarGastos">${icone('share', 19)}Enviar cópia dos gastos</button></div>` : ''}</div></div>`;
+}
+let editando = null;
+function abrirGasto(x, dia) {
+  const hoje = hojeISO(), noDia = dia || (trip.dias.some(d => d.d === hoje) ? hoje : trip.dias[0].d);
+  const moedaDe = d => ({ londres: 'GBP', genebra: 'CHF' })[corDoDia(d)] || 'EUR';
+  editando = x || null;
+  const y = x || { v: '', m: moedaDe(noDia), cat: 'alimentacao', t: '', d: noDia, fora: false };
+  const op = (nome, v, txt, on) => `<label><input type="radio" name="${nome}" value="${v}"${on ? ' checked' : ''}><span>${txt}</span></label>`;
+  $('#gasto').innerHTML = `<header><h2>${x ? 'Editar gasto' : 'Lançar gasto'}</h2><button data-acao="fecharGasto" aria-label="Fechar">${icone('x')}</button></header>
+  <div class="opcoes moedas" role="radiogroup" aria-label="Moeda">${op('gm', 'EUR', '€ euro', y.m === 'EUR')}${op('gm', 'GBP', '£ libra', y.m === 'GBP')}${op('gm', 'CHF', 'CHF franco', y.m === 'CHF')}</div>
+  <label class="campo">Valor<input id="gv" class="grande" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${x ? esc(n2(x.v)) : ''}"></label>
+  <div class="opcoes cats" role="radiogroup" aria-label="Categoria">${Object.entries(CAT).map(([k, [t, ic]]) => op('gc', k, icone(ic, 20) + t, y.cat === k)).join('')}</div>
+  <label class="campo">Descrição, se quiser<input id="gt" maxlength="60" autocomplete="off" value="${esc(y.t)}"></label>
+  <label class="campo">Dia<select id="gd">${[...new Set([...trip.dias.map(d => d.d), y.d])].sort().map(d => `<option value="${esc(d)}"${d === y.d ? ' selected' : ''}>${esc(dm(d))}, ${esc(trip.dias.find(q => q.d === d)?.cidade || '')}</option>`).join('')}</select></label>
+  <div class="opcoes" role="radiogroup" aria-label="De onde sai">${op('gf', '', `Sai dos ${eu(inicioCaixa())}`, !y.fora)}${op('gf', '1', 'Outro cartão', y.fora)}</div>
+  <p class="erro" role="alert"></p><button class="cheio" data-acao="salvarGasto">${icone('check')}Guardar</button>${x ? `<button class="apaga" data-acao="apagarGasto">${icone('trash-2', 19)}Apagar gasto</button>` : ''}`;
+  $('#gasto').showModal(); if (!x) $('#gv').focus();
+}
+// Aceita 12,50, 12.50 e 1.234,50.
+const lerValor = t => { let v = t.replace(/[^\d.,]/g, ''); v = v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : /^\d{1,3}(\.\d{3})+$/.test(v) ? v.replace(/\./g, '') : v; return v && !isNaN(v) ? Math.round(v * 100) / 100 : NaN; };
+async function salvarGasto() {
+  const g = $('#gasto'), r = n => g.querySelector(`[name=${n}]:checked`).value, v = lerValor($('#gv').value);
+  if (!(v > 0)) { g.querySelector('.erro').textContent = 'Digite o valor, por exemplo 12,50.'; $('#gv').focus(); return; }
+  const x = { id: editando?.id || 'g' + Date.now(), d: $('#gd').value, t: $('#gt').value.trim(), cat: r('gc'), v, m: r('gm'), fora: !!r('gf') };
+  caixa.l = editando ? caixa.l.map(y => y.id === x.id ? x : y) : [...caixa.l, x];
+  await guardarCaixa(); g.close(); redesenharCaixa(); aviso(x.fora ? 'Gasto guardado, fora do saldo.' : `Guardado. Saldo: ${din(projetar().agora)}.`);
+}
+function redesenharCaixa() {
+  const ab = [...document.querySelectorAll('.pagina details')].map(d => d.open), y = scrollY;
+  desenhar(); document.querySelectorAll('.pagina details').forEach((d, i) => { d.open = !!ab[i]; }); scrollTo(0, y);
+}
+async function copiarGastos() {
+  const l = [...caixa.l].sort((a, b) => a.d.localeCompare(b.d));
+  const text = [`${trip.titulo}: gastos`, ...l.map(x => `${dm(x.d)}  ${din(x.v, x.m)}  ${CAT[x.cat]?.[0]}${x.t ? ', ' + x.t : ''}${x.fora ? ' (outro cartão)' : ''}`), `Saldo: ${din(projetar().agora)} de ${eu(inicioCaixa())}`].join('\n');
+  if (navigator.share) return navigator.share({ text }).catch(() => { });
+  try { await navigator.clipboard.writeText(text); aviso('Lista copiada.'); } catch { aviso('Não consegui copiar.'); }
 }
 
 /* A cor da reserva é a da cidade em que se está na maior parte das datas dela. */
@@ -269,6 +367,8 @@ function comparar(velho, docsVelhos, novo, docsNovos) {
   const total = t => t.custos ? soma([...t.custos.locais, ...t.custos.entre]) : '';
   if (total(velho) !== total(novo)) l.push(`Transporte: ${total(novo)}, antes ${total(velho)}`);
   const txt = d => JSON.stringify(d, (k, v) => k === 'g' ? undefined : v); // g é só a posição do passo a passo
+  if (novo.desembolso && !velho.desembolso) l.push('Novo: desembolso da viagem, na aba Custos');
+  else if (JSON.stringify(novo.desembolso) !== JSON.stringify(velho.desembolso)) l.push('Previsão de gastos atualizada');
   const dias = novo.dias.filter(d => txt(d) !== txt(velho.dias.find(x => x.d === d.d))).map(d => dm(d.d));
   if (dias.length) l.push(`Dias alterados: ${dias.join(', ')}`);
   if (l.length || JSON.stringify(velho) !== JSON.stringify(novo)) return { t: 'Arquivo da viagem atualizado', l: l.length ? l : ['Pequenos ajustes de texto'] };
@@ -356,6 +456,7 @@ function fecharDoc() {
   voltarPara?.focus?.({ preventScroll: true });
 }
 addEventListener('popstate', fecharDoc);
+addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest?.('#gasto input')) salvarGasto(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && aberto) history.back(); });
 
 /* ---------- toques ---------- */
@@ -379,6 +480,13 @@ document.addEventListener('click', async e => {
   else if (doc) abrirDoc(doc).catch(() => aviso('Não consegui abrir o documento.'));
   else if (apagar) { if (doisToques(b, apagar, 'Confirmar')) { await tx(['docs'], 'readwrite', s => s.delete(apagar)); await carregar(); desenhar(); } }
   else if (acao === 'navegador') { usarNoNavegador = true; desenhar(); }
+  else if (b.dataset.sub) { subCusto = b.dataset.sub; desenhar(); $(`[data-sub=${subCusto}]`).focus({ preventScroll: true }); }
+  else if (b.dataset.editar) abrirGasto(caixa.l.find(x => x.id === b.dataset.editar));
+  else if (acao === 'lancar') abrirGasto(null, b.dataset.no);
+  else if (acao === 'fecharGasto') $('#gasto').close();
+  else if (acao === 'salvarGasto') salvarGasto();
+  else if (acao === 'apagarGasto') { if (doisToques(b, 'gasto', 'Toque de novo para apagar')) { caixa.l = caixa.l.filter(x => x.id !== editando.id); await guardarCaixa(); $('#gasto').close(); redesenharCaixa(); } }
+  else if (acao === 'copiarGastos') copiarGastos();
   else if (acao === 'ok') { resultado = null; desenhar(); }
   else if (acao === 'importar') $('#arqPacote').click();
   else if (acao === 'adicionar') $('#arqDoc').click();
@@ -393,6 +501,8 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'arqPacote' && t.files[0]) importarPacote(t.files[0]).finally(() => { t.value = ''; });
   if (t.id === 'arqDoc' && t.files.length) { adicionarDocs([...t.files]); t.value = ''; }
+  if (t.dataset.incl) { caixa.incl[t.dataset.incl] = t.checked; guardarCaixa(); redesenharCaixa(); }
+  if (t.id === 'cxInicio') { const v = lerValor(t.value); if (v > 0) { caixa.inicio = v; guardarCaixa(); } redesenharCaixa(); }
   if (t.dataset.marca) {
     marcas[t.dataset.marca] = t.checked; gravar('marcas', marcas).catch(() => aviso('A marcação não foi guardada.'));
     const l = trip.listas.find(x => x.itens.some(i => i.id === t.dataset.marca));
@@ -400,6 +510,7 @@ document.addEventListener('change', e => {
   }
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'gv') $('#gasto .erro').textContent = '';
   const k = e.target.dataset.nota; if (!k) return;
   notas[k] = e.target.value; gravar('notas', notas).catch(() => aviso('A anotação não foi guardada.'));
 });
@@ -418,7 +529,7 @@ if ('serviceWorker' in navigator) {
     if (!document.hidden && reg && navigator.onLine && Date.now() - ultima > 60000) { ultima = Date.now(); reg.update().catch(() => { }); }
   });
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    const ocupado = aberto || importando || resultado || document.activeElement?.matches('textarea');
+    const ocupado = aberto || $('#gasto').open || importando || resultado || document.activeElement?.matches('textarea');
     if (tinha && !ocupado) location.reload();
     else if (tinha) aviso('Há uma versão nova. Feche e abra o aplicativo.');
     else if (trip && aba === 'listas') desenhar();
