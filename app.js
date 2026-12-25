@@ -48,19 +48,21 @@ async function carregar() {
 const ICO = {
   dias: '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
   reservas: '<path d="M4 7h16v3.5a1.6 1.6 0 0 0 0 3V17H4v-3.5a1.6 1.6 0 0 0 0-3zM14 7v10"/>',
+  custos: '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-1-1.500-1.500-2.800-1.500-1.600 0-2.800.8-2.800 2.100 0 3 5.700 1.400 5.700 4.400 0 1.300-1.200 2.100-2.900 2.100-1.400 0-2.500-.6-3-1.600M12 6v12"/>',
   docs: '<path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/>',
   listas: '<path d="m4 7 1.5 1.5L8 5.5M4 16l1.5 1.5L8 14.5M12 7h8M12 16h8"/>',
 };
-const NOMES = { dias: 'Roteiro', reservas: 'Reservas', docs: 'Documentos', listas: 'Listas' };
+const NOMES = { dias: 'Roteiro', reservas: 'Reservas', custos: 'Custos', docs: 'Documentos', listas: 'Listas' };
 
 function desenhar() {
   const pronto = trip && (instalado || !ehIOS || usarNoNavegador);
   $('#abas').hidden = !pronto;
   if (ehIOS && !instalado && !usarNoNavegador) return telaInstalar();
   if (!trip) return telaImportar();
-  $('#abas').innerHTML = Object.keys(NOMES).map(k =>
+  if (aba === 'custos' && !trip.custos) aba = 'dias';
+  $('#abas').innerHTML = Object.keys(NOMES).filter(k => k !== 'custos' || trip.custos).map(k =>
     `<button data-aba="${k}"${k === aba ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[k]}</svg>${NOMES[k]}</button>`).join('');
-  $('#tela').innerHTML = { dias: telaDias, reservas: telaReservas, docs: telaDocs, listas: telaListas }[aba]();
+  $('#tela').innerHTML = { dias: telaDias, reservas: telaReservas, custos: telaCustos, docs: telaDocs, listas: telaListas }[aba]();
   if (aba === 'dias') {
     const f = $('.faixa'), b = f.querySelector('[aria-current]');
     if (b) f.scrollLeft = b.offsetLeft - f.offsetLeft - f.clientWidth / 2 + 25;
@@ -106,9 +108,30 @@ function telaDias() {
   <h2 style="margin:0 0 14px;font-size:24px">${esc(fmt(d.d, { weekday: 'long' }).replace(/^./, c => c.toUpperCase()))}, ${esc(fmt(d.d, { day: 'numeric', month: 'long' }))}</h2>
   ${d.alerta ? `<div class="alerta">${esc(d.alerta)}</div>` : ''}
   ${d.itens.map(i => `<div class="item"><time${/^\d/.test(i.h) ? '' : ' class="vago"'}>${esc(i.h)}</time><div><h3>${esc(i.t)}</h3><span class="st ${i.s in ST ? i.s : 'i'}">${ST[i.s] || ST.i}</span>${i.n ? `<p>${esc(i.n)}</p>` : ''}${acoes(i)}</div></div>`).join('')}
+  ${deslocamentos(d.d)}
   <h2>Suas anotações</h2>
   <textarea data-nota="${esc(d.d)}" aria-label="Anotações do dia" placeholder="Ficam só neste aparelho">${esc(notas[d.d] || '')}</textarea>
   <p class="suave">Horários locais de cada cidade.</p>`;
+}
+
+const rs = n => 'R$\u00a0' + n.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+const faixaRs = (a, b) => a === b ? rs(a) : `${rs(a)} a ${rs(b).slice(3)}`;
+const soma = l => faixaRs(l.reduce((t, x) => t + x.min, 0), l.reduce((t, x) => t + x.max, 0));
+const linhaCusto = (x, dia) => `<div class="custo"><div>${dia ? `<small>${esc(dm(x.d))}${x.ate ? ' a ' + esc(dm(x.ate)) : ''}</small>` : ''}<h3>${esc(x.t)}</h3>${x.s in ST ? `<span class="st ${x.s}">${ST[x.s]}</span>` : ''}<p>${esc(x.como)}</p></div><div class="valor"><b>${faixaRs(x.min, x.max)}</b><small>${esc(x.v)}</small></div></div>`;
+function deslocamentos(dia) {
+  const c = trip.custos; if (!c) return '';
+  const no = l => l.filter(x => x.d === dia || (x.ate && dia >= x.d && dia <= x.ate));
+  const bloco = (t, l) => l.length ? `<h2>${t}</h2>${l.map(x => linhaCusto(x)).join('')}` : '';
+  const h = bloco('Viagem entre cidades', no(c.entre)) + bloco('Transporte local', no(c.locais));
+  return h && h + '<p class="suave">Estimativas para os três.</p>';
+}
+function telaCustos() {
+  const c = trip.custos, cidades = [...new Set(c.locais.map(x => x.cidade))];
+  return `<h1>Custos de transporte</h1><p class="suave">${esc(c.n)}</p>
+  <div class="bloco"><dl class="totais"><dt>Transporte local</dt><dd>${soma(c.locais)}</dd><dt>Entre cidades</dt><dd>${soma(c.entre)}</dd><dt><b>Total</b></dt><dd><b>${soma([...c.locais, ...c.entre])}</b></dd></dl></div>
+  <h2>Viagens entre cidades</h2>${c.entre.map(x => linhaCusto(x, true)).join('')}
+  <h2>Transporte local</h2>${cidades.map(k => { const l = c.locais.filter(x => x.cidade === k); return `<div class="grupo" style="${cor(l[0].cor)}"><b>${esc(k)}</b><b>${soma(l)}</b></div>${l.map(x => linhaCusto(x, true)).join('')}`; }).join('')}
+  <p class="suave">${esc(c.fora)}</p>`;
 }
 
 function telaReservas() {
@@ -268,7 +291,11 @@ document.addEventListener('visibilitychange', () => {
 });
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(e => console.error(e));
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (trip && aba === 'listas') desenhar(); });
+  const tinha = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(e => console.error(e));
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (tinha) aviso('Há uma versão nova. Feche e abra o aplicativo.');
+    else if (trip && aba === 'listas') desenhar();
+  });
 }
 carregar().catch(e => { console.error(e); aviso('Não consegui ler os dados deste aparelho.'); }).finally(desenhar);
