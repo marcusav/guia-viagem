@@ -1,8 +1,11 @@
+import { cena } from './cenas.js';
+import { icone } from './icones.js';
+
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ST = { c: 'Confirmado', r: 'A reservar', i: 'Ideia' };
-const COR = { porto: 1, londres: 1, paris: 1, alpes: 1, genebra: 1, rio: 1 };
-const cor = c => COR[c] ? `--c:var(--${c})` : '--c:var(--acao)';
+const COR = { porto: '#5fa8dc', londres: '#e8705f', paris: '#8d6fc4', alpes: '#4db1c4', genebra: '#f2a65a', rio: '#ff9d6c' };
+const cor = c => COR[c] ? `c-${c}` : 'c-geral';
 const web = u => /^https:\/\//.test(u) ? u : '#';
 
 /* ---------- armazenamento no aparelho ---------- */
@@ -45,23 +48,22 @@ async function carregar() {
 }
 
 /* ---------- telas ---------- */
-const ICO = {
-  dias: '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
-  reservas: '<path d="M4 7h16v3.5a1.6 1.6 0 0 0 0 3V17H4v-3.5a1.6 1.6 0 0 0 0-3zM14 7v10"/>',
-  custos: '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-1-1.5-1.5-2.8-1.5-1.6 0-2.8.8-2.8 2.1 0 3 5.7 1.4 5.7 4.4 0 1.3-1.2 2.1-2.9 2.1-1.4 0-2.5-.6-3-1.600M12 6v12"/>',
-  docs: '<path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/>',
-  listas: '<path d="m4 7 1.5 1.5L8 5.5M4 16l1.5 1.5L8 14.5M12 7h8M12 16h8"/>',
-};
-const NOMES = { dias: 'Roteiro', reservas: 'Reservas', custos: 'Custos', docs: 'Documentos', listas: 'Listas' };
+const ICO = { dias: 'calendar-days', reservas: 'ticket', custos: 'wallet', docs: 'file-text', listas: 'list-checks' };
+const NOMES = { dias: 'Roteiro', reservas: 'Reservas', custos: 'Custos', docs: 'Docs', listas: 'Listas' };
+
+// A barra de status do aparelho acompanha a cor do topo da tela.
+const pintarBarra = c => document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.dataset.base ??= m.content; m.content = c || m.dataset.base; });
+const capa = (c, h1, sobre, sob) => `<header class="capa ${cor(c)}" style="background:${COR[c] || COR.rio}">${cena(COR[c] ? c : 'rio')}<div>${sobre ? `<p class="sobre">${sobre}</p>` : ''}<h1${h1.length > 9 ? ' class="longo"' : ''}>${esc(h1)}</h1>${sob ? `<p class="sob">${sob}</p>` : ''}</div></header>`;
 
 function desenhar() {
+  pintarBarra();
   const pronto = trip && (instalado || !ehIOS || usarNoNavegador);
   $('#abas').hidden = !pronto;
   if (ehIOS && !instalado && !usarNoNavegador) return telaInstalar();
   if (!trip) return telaImportar();
   if (aba === 'custos' && !trip.custos) aba = 'dias';
   $('#abas').innerHTML = Object.keys(NOMES).filter(k => k !== 'custos' || trip.custos).map(k =>
-    `<button data-aba="${k}"${k === aba ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[k]}</svg>${NOMES[k]}</button>`).join('');
+    `<button data-aba="${k}"${k === aba ? ' aria-current="page"' : ''}>${icone(ICO[k], 23)}${NOMES[k]}</button>`).join('');
   $('#tela').innerHTML = { dias: telaDias, reservas: telaReservas, custos: telaCustos, docs: telaDocs, listas: telaListas }[aba]();
   if (aba === 'dias') {
     const f = $('.faixa'), b = f.querySelector('[aria-current]');
@@ -69,50 +71,83 @@ function desenhar() {
   }
 }
 
+const passo = (ic, t) => `<li><i class="ico">${icone(ic)}</i><span>${t}</span></li>`;
 function telaInstalar() {
-  $('#tela').innerHTML = `<h1>Coloque na Tela de Início</h1>
+  pintarBarra(COR.alpes);
+  $('#tela').innerHTML = `${capa('alpes', 'Viagem', '', 'O guia da família, sem internet')}<div class="folha c-alpes"><h2>Coloque na Tela de Início</h2>
   <p>Instalado, o guia abre como aplicativo e funciona sem internet.</p>
   <ol class="passos">
-    <li>No Safari, toque em <b>Compartilhar</b>. Se ele não aparecer, toque antes no botão de menu da página.</li>
-    <li>Escolha <b>Adicionar à Tela de Início</b>.</li>
-    <li>Deixe ligada a opção <b>Abrir como App da Web</b>, se aparecer, e toque em <b>Adicionar</b>.</li>
-    <li>Abra pelo ícone novo, chamado <b>Viagem</b>, e importe o arquivo da viagem lá.</li>
+    ${passo('share', 'No Safari, toque em <b>Compartilhar</b>. Se ele não aparecer, toque antes no botão de menu da página.')}
+    ${passo('plus', 'Escolha <b>Adicionar à Tela de Início</b>.')}
+    ${passo('check', 'Deixe ligada a opção <b>Abrir como App da Web</b>, se aparecer, e toque em <b>Adicionar</b>.')}
+    ${passo('smartphone', 'Abra pelo ícone novo, chamado <b>Viagem</b>, e importe o arquivo da viagem lá.')}
   </ol>
   <p class="suave">O que você importar aqui no Safari pode não aparecer no aplicativo instalado.</p>
-  <button data-acao="navegador">Usar no navegador mesmo assim</button>`;
+  <button data-acao="navegador">Usar no navegador mesmo assim</button></div>`;
 }
 function telaImportar() {
-  $('#tela').innerHTML = `<h1>Falta o arquivo da viagem</h1>
+  pintarBarra(COR.paris);
+  $('#tela').innerHTML = `${capa('paris', 'Viagem', '', 'Só falta o arquivo da viagem')}<div class="folha c-paris"><h2>Falta o arquivo da viagem</h2>
   <p>Roteiro, reservas e PDFs vêm num arquivo só. Ele fica guardado neste aparelho e não é enviado a lugar nenhum.</p>
   <ol class="passos">
-    <li>Salve o arquivo da viagem no app <b>Arquivos</b>.</li>
-    <li>Toque no botão abaixo e escolha o arquivo.</li>
+    ${passo('file-text', 'Salve o arquivo da viagem no app <b>Arquivos</b>.')}
+    ${passo('upload', 'Toque no botão abaixo e escolha o arquivo.')}
   </ol>
-  <button class="cheio" data-acao="importar">Escolher arquivo da viagem</button>`;
+  <button class="cheio" data-acao="importar">${icone('upload')}Escolher arquivo da viagem</button></div>`;
 }
 
-const botaoDoc = id => { const d = docs.find(x => x.id === id); return d ? `<button data-doc="${esc(id)}">${esc(d.curto || d.nome)}</button>` : ''; };
-const mapa = m => m ? `<a class="botao" target="_blank" rel="noopener" href="https://maps.apple.com/?q=${encodeURIComponent(m)}">Mapa</a>` : '';
-const links = l => (l || []).map(x => `<a class="botao" target="_blank" rel="noopener" href="${esc(web(x.u))}">${esc(x.t)}</a>`).join('');
+/* Ícone pelo assunto do texto. O pacote pode mandar outro no campo "ic". */
+const ASSUNTOS = [
+  [/ônibus/i, 'bus'], [/eurostar|tgv|\btrem\b|metrô/i, 'train-front'], [/^chegada a/i, 'plane-landing'], [/\bvoos?\b|aeroporto|embarque|\bt(ap|p\d)|latam/i, 'plane'],
+  [/autoriza|\beta\b|passaporte|seguro/i, 'shield-check'], [/malas/i, 'luggage'],
+  [/almoço|jantar|restaurante/i, 'utensils'], [/^café/i, 'coffee'],
+  [/check-(in|out)|hotel|hostel|\bibis\b|noites/i, 'bed-double'], [/ingresso|\bqr\b/i, 'qr-code'],
+  [/por terra|trechos/i, 'route'],
+  [/ x /, 'volleyball'], [/estúdio/i, 'wand-sparkles'], [/museu|museum|louvre|science/i, 'landmark'],
+  [/^torre/i, 'castle'], [/catedral|igreja|dame|chapelle/i, 'church'], [/jardim|parque|vale/i, 'trees'],
+  [/lago|barco/i, 'sailboat'], [/montanha|teleférico/i, 'mountain'], [/emergência/i, 'phone'],
+  [/câmbio|dinheiro/i, 'coins'], [/anos$/i, 'user'], [/descanso|livre/i, 'coffee'], [/passeio|caminhada|centro|bairro/i, 'footprints'],
+];
+const icoDe = (x, reserva = 'map-pin') => x.ic || ASSUNTOS.find(([r]) => r.test(x.t))?.[1] || reserva;
+const icoDoc = d => /^image/.test(d.mime) ? 'camera' : icoDe({ t: d.nome }, 'file-text');
+
+const botaoDoc = id => { const d = docs.find(x => x.id === id); return d ? `<button class="forte" data-doc="${esc(id)}">${icone(icoDoc(d), 19)}${esc(d.curto || d.nome)}</button>` : ''; };
+const mapa = m => m ? `<a class="botao" target="_blank" rel="noopener" href="https://maps.apple.com/?q=${encodeURIComponent(m)}">${icone('map-pin', 19)}Mapa</a>` : '';
+const links = l => (l || []).map(x => `<a class="botao" target="_blank" rel="noopener" href="${esc(web(x.u))}">${icone('external-link', 19)}${esc(x.t)}</a>`).join('');
 const acoes = i => { const h = (i.docs || []).map(botaoDoc).join('') + mapa(i.mapa) + links(i.links); return h ? `<div class="acoes">${h}</div>` : ''; };
 
-const TR = {
-  pe: ['A pé', '<circle cx="13" cy="4.5" r="1.8"/><path d="m9 21 2.5-6-2-3 1-4.5 3 .5 1.5 3 2.5 1M11.5 15l3 2 .5 4M7.5 12l.5-3 2.5-1.5"/>'],
-  trem: ['Trem ou metrô', '<rect x="5.5" y="3.5" width="13" height="13" rx="3"/><path d="M5.5 10.500h13M8.5 20l1.5-3.500M15.5 20 14 16.500M9 13.500h.01M15 13.500h.01"/>'],
-  onibus: ['Ônibus', '<rect x="4" y="5" width="16" height="12" rx="2.5"/><path d="M4 11.500h16M7.5 17v2M16.5 17v2M8 14.300h.01M16 14.300h.01"/>'],
-  carro: ['Carro', '<path d="M4 16v-3.500l2-5.500h12l2 5.500V16zM4 12.500h16M7 16v2M17 16v2"/>'],
-};
+const TR = { pe: ['A pé', 'footprints'], trem: ['Trem ou metrô', 'train-front'], onibus: ['Ônibus', 'bus'], carro: ['Carro', 'car'] };
 const guia = n => {
   const g = trip.guias?.[n]; if (!g) return '';
   return g.b.map(([k, v]) => k === 'p' ? `<p${/^(Se algo falhar|Atenção|Limite)/.test(v) ? ' class="plano"' : ''}>${esc(v)}</p>` : k === 'ord' || k === 'ordered' ? `<ol>${v.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : Array.isArray(v) ? `<ul>${v.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p>${esc(v)}</p>`).join('');
 };
-const passoAPasso = i => trip.guias?.[i.g] ? `<details class="passo"><summary>Passo a passo</summary>${guia(i.g)}</details>` : '';
-const atividade = i => `<div class="item"><time${/^\d/.test(i.h) ? '' : ' class="vago"'}>${esc(i.h)}</time><div><h3>${esc(i.t)}</h3><span class="st ${i.s in ST ? i.s : 'i'}">${ST[i.s] || ST.i}</span>${i.n ? `<p>${esc(i.n)}</p>` : ''}${acoes(i)}${passoAPasso(i)}</div></div>`;
-function trajeto(i) {
+const seta = icone('chevron-down', 20);
+const passoAPasso = i => trip.guias?.[i.g] ? `<details class="passo"><summary>Passo a passo${seta}</summary>${guia(i.g)}</details>` : '';
+const selo = s => s === 'r' ? `<span class="st r">${icone('clock', 15)}${ST.r}</span>` : '';
+const estado = i => i.s in ST ? i.s : 'i';
+const atividade = i => `<div class="item e-${estado(i)}"><time${/^\d/.test(i.h) ? '' : ' class="vago"'}>${esc(i.h)}</time><i class="no">${icone(icoDe(i), 20)}</i><div><h3>${esc(i.t)}<span class="oculto">, ${ST[estado(i)]}</span></h3>${selo(i.s)}${i.n ? `<p>${esc(i.n)}</p>` : ''}${acoes(i)}${passoAPasso(i)}</div></div>`;
+function trajeto(i, n) {
   const [nome, ico] = TR[i.tr] || TR.trem, passos = i.como.split('; ');
   const custo = 'min' in i ? `${i.v} (${faixaRs(i.min, i.max)})` : i.v;
-  const rota = i.de ? `<a target="_blank" rel="noopener" href="https://maps.apple.com/?saddr=${encodeURIComponent(i.de)}&daddr=${encodeURIComponent(i.para)}&dirflg=${i.tr === 'pe' ? 'w' : 'r'}">Ver rota</a>` : '';
-  return `<div class="item traj"><svg viewBox="0 0 24 24" role="img" aria-label="${nome}">${ico}</svg><div><h3>${esc(i.t)}</h3>${passos.length > 1 ? `<ol>${passos.map(p => `<li>${esc(p)}</li>`).join('')}</ol>` : `<p>${esc(passos[0])}</p>`}<p class="meta"><span>${esc(i.dur)}</span>${custo ? `<span>${esc(custo)}</span>` : ''}${rota}</p>${passoAPasso(i)}</div></div>`;
+  const rota = i.de ? `<div class="acoes"><a class="botao" target="_blank" rel="noopener" href="https://maps.apple.com/?saddr=${encodeURIComponent(i.de)}&daddr=${encodeURIComponent(i.para)}&dirflg=${i.tr === 'pe' ? 'w' : 'r'}">${icone('route', 19)}Ver rota</a></div>` : '';
+  const g = guia(i.g);
+  return `<div class="item traj"><i class="no"></i><details class="passo" id="traj-${n}"><summary>${icone(ico, 21)}<span><b><span class="oculto">${nome}: </span>${esc(i.t)}</b><small><span>${esc(i.dur)}</span>${custo ? `<span>${esc(custo)}</span>` : ''}</small></span>${seta}</summary>
+  <div class="dentro"><h4>Resumo</h4>${passos.length > 1 ? `<ol>${passos.map(p => `<li>${esc(p)}</li>`).join('')}</ol>` : `<p>${esc(passos[0])}</p>`}${rota}${g ? `<h4>Passo a passo</h4>${g}` : ''}</div></details></div>`;
+}
+
+/* Hora aproximada de um item, em minutos, para achar o próximo do dia. */
+const VAGOS = [[/^até 0:00/i, 1439], [/^manhã/i, 720], [/^almoço/i, 810], [/^tarde/i, 1080], [/^fim do dia/i, 1200], [/^noite/i, 1320]];
+const minutos = h => { const m = /(\d{1,2}):(\d\d)/.exec(h); return VAGOS.find(([r]) => r.test(h))?.[1] ?? (m ? m[1] * 60 + +m[2] : 0); };
+function destaque(d) {
+  const agora = new Date(), min = agora.getHours() * 60 + agora.getMinutes(), hoje = d.d === hojeISO();
+  const k = d.itens.findIndex(i => !i.tr && (hoje ? minutos(i.h) > min : i.s === 'c' && i.docs?.length));
+  if (k < 0) return '';
+  const i = d.itens[k], ant = d.itens[k - 1];
+  const quando = /^\d/.test(i.h) ? `, às ${i.h}` : `: ${i.h.toLowerCase()}`;
+  // Vários bilhetes ficam na linha do tempo; aqui entra um atalho só.
+  const um = i.docs?.length === 1 ? botaoDoc(i.docs[0]) : i.docs?.length ? `<button class="forte" data-ir="item-${k}">${icone('ticket', 19)}${i.docs.length} documentos</button>` : '';
+  const ir = ant?.tr ? `<button data-ir="traj-${k - 1}">${icone('route', 19)}Como chegar</button>` : mapa(i.mapa);
+  return `<section class="prox"><div><i>${icone(icoDe(i), 27)}</i><p><small>${hoje ? 'A seguir' : 'Reservado'}${esc(quando)}</small><b>${esc(i.t)}</b></p></div>${um || ir ? `<div class="acoes">${um}${ir}</div>` : ''}</section>`;
 }
 
 function telaDias() {
@@ -120,17 +155,20 @@ function telaDias() {
   if (!ds.some(d => d.d === diaSel)) diaSel = (ds.findLast(d => d.d <= hoje) || ds[0]).d;
   const d = ds.find(x => x.d === diaSel);
   const falta = Math.round((data(trip.inicio) - data(hoje)) / 864e5);
-  const topo = falta > 1 ? `Faltam ${falta} dias` : falta === 1 ? 'É amanhã' : hoje <= trip.fim ? `Hoje é ${fmt(hoje, { weekday: 'long', day: 'numeric', month: 'long' })}` : 'Viagem concluída';
-  return `<p class="suave" style="margin:0 0 2px">${esc(topo)}</p><h1>${esc(trip.titulo)}</h1>
-  <div class="faixa">${ds.map(x => `<button style="${cor(x.cor)}" data-dia="${esc(x.d)}"${x.d === diaSel ? ' aria-current="date"' : ''} aria-label="${esc(fmt(x.d, { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + x.cidade)}">${esc(fmt(x.d, { weekday: 'short' }).replace('.', ''))}<b>${+x.d.slice(8)}</b></button>`).join('')}</div>
-  <p class="cidade" style="${cor(d.cor)}">${esc(d.cidade)}</p>
-  <h2 style="margin:0 0 14px;font-size:24px">${esc(fmt(d.d, { weekday: 'long' }).replace(/^./, c => c.toUpperCase()))}, ${esc(fmt(d.d, { day: 'numeric', month: 'long' }))}</h2>
-  ${d.alerta ? `<div class="alerta">${esc(d.alerta)}</div>` : ''}
-  ${d.itens.map(i => i.tr ? trajeto(i) : atividade(i)).join('')}
+  const topo = falta > 1 ? `Faltam ${falta} dias` : falta === 1 ? 'É amanhã' : hoje <= trip.fim ? (d.d === hoje ? 'Hoje' : `Hoje é ${fmt(hoje, { weekday: 'long', day: 'numeric' })}`) : 'Viagem concluída';
+  const dataLonga = fmt(d.d, { weekday: 'long' }).replace(/^./, c => c.toUpperCase()) + ', ' + fmt(d.d, { day: 'numeric', month: 'long' });
+  pintarBarra(COR[d.cor]);
+  return `${capa(d.cor, d.cidade, `${esc(trip.titulo)} · ${esc(topo)}`, esc(dataLonga))}
+  <div class="folha ${cor(d.cor)}">
+  <div class="faixa">${ds.map(x => `<button class="${cor(x.cor)}" data-dia="${esc(x.d)}"${x.d === diaSel ? ' aria-current="date"' : ''} aria-label="${esc(fmt(x.d, { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + x.cidade)}">${esc(fmt(x.d, { weekday: 'short' }).replace('.', ''))}<b>${+x.d.slice(8)}</b></button>`).join('')}</div>
+  ${destaque(d)}
+  ${d.alerta ? `<div class="alerta">${icone('info')}<span>${esc(d.alerta)}</span></div>` : ''}
+  <div class="linhadia">${d.itens.map((i, n) => i.tr ? trajeto(i, n) : atividade(i).replace('<div ', `<div id="item-${n}" `)).join('')}</div>
+  <p class="legenda"><span class="e-c"><i></i>Confirmado</span><span class="e-r"><i></i>A reservar</span><span class="e-i"><i></i>Ideia</span></p>
   ${d.itens.some(i => i.tr) ? '<p class="suave">Tempos com “cerca de”, saídas de rua e sentidos precisam ser conferidos no dia. Valores para os três.</p>' : deslocamentos(d.d)}
   <h2>Suas anotações</h2>
   <textarea data-nota="${esc(d.d)}" aria-label="Anotações do dia" placeholder="Ficam só neste aparelho">${esc(notas[d.d] || '')}</textarea>
-  <p class="suave">Horários locais de cada cidade.</p>`;
+  <p class="suave">Horários locais de cada cidade.</p></div>`;
 }
 
 const rs = n => 'R$\u00a0' + n.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
@@ -144,41 +182,72 @@ function deslocamentos(dia) {
   const h = bloco('Viagem entre cidades', no(c.entre)) + bloco('Transporte local', no(c.locais));
   return h && h + '<p class="suave">Estimativas para os três.</p>';
 }
+const medio = l => l.reduce((t, x) => t + (x.min + x.max) / 2, 0);
 function telaCustos() {
-  const c = trip.custos, cidades = [...new Set(c.locais.map(x => x.cidade))];
-  return `<h1>Custos de transporte</h1><p class="suave">${esc(c.n)}</p>
-  <div class="bloco"><dl class="totais"><dt>Transporte local</dt><dd>${soma(c.locais)}</dd><dt>Entre cidades</dt><dd>${soma(c.entre)}</dd><dt><b>Total</b></dt><dd><b>${soma([...c.locais, ...c.entre])}</b></dd></dl></div>
-  <h2>Viagens entre cidades</h2>${c.entre.map(x => linhaCusto(x, true)).join('')}
-  <h2>Transporte local</h2>${cidades.map(k => { const l = c.locais.filter(x => x.cidade === k); return `<div class="grupo" style="${cor(l[0].cor)}"><b>${esc(k)}</b><b>${soma(l)}</b></div>${l.map(x => linhaCusto(x, true)).join('')}`; }).join('')}
-  <p class="suave">${esc(c.fora)}</p>`;
+  const c = trip.custos, cidades = [...new Set(c.locais.map(x => x.cidade))].map(k => { const l = c.locais.filter(x => x.cidade === k); return { k, l, m: medio(l) }; });
+  const me = medio(c.entre), ml = medio(c.locais), maior = Math.max(1, ...cidades.map(x => x.m));
+  return `<div class="pagina"><h1>Custos</h1><p class="suave">Transporte para os três</p><p class="total">${soma([...c.locais, ...c.entre])}</p>
+  <div class="barra" aria-hidden="true"><i class="entre" style="flex:${me}"></i><i class="local" style="flex:${ml}"></i></div>
+  <dl class="totais"><div class="entre"><dt>Entre cidades</dt><dd>${soma(c.entre)}</dd></div><div class="local"><dt>Transporte local</dt><dd>${soma(c.locais)}</dd></div></dl>
+  <h2>Entre cidades</h2>${c.entre.map(x => `<div class="custo tem-ico"><i class="ico ${cor(corDoDia(x.d))}">${icone(icoDe({ t: x.t + ' ' + x.como }, 'route'))}</i>${linhaCusto(x, true).replace('<div class="custo">', '')}`).join('')}
+  <h2>Transporte local</h2><p class="suave">Toque na cidade para ver cada trecho.</p>
+  ${cidades.map(({ k, l, m }) => `<details class="gasto ${cor(l[0].cor)}"><summary><i class="mini">${cena(l[0].cor)}</i><span><b>${esc(k)}</b><s style="width:${Math.max(4, m / maior * 100)}%"></s></span><b>${soma(l)}</b>${seta}</summary>${l.map(x => linhaCusto(x, true)).join('')}</details>`).join('')}
+  <p class="suave">${esc(c.n)}</p><p class="suave">${esc(c.fora)}</p></div>`;
 }
 
+/* A cor da reserva é a da cidade em que se está na maior parte das datas dela. */
+const corDoDia = iso => trip.dias.find(d => d.d === iso)?.cor;
+function corDaReserva(r) {
+  const ds = [];
+  for (const [, v] of r.campos.map(c => [0, c.join(' ')])) for (const m of v.matchAll(/(\d\d)(?: a (\d\d))?\/(\d\d)(?!\/)/g)) for (const x of [m[1], m[2]]) if (x) ds.push(trip.inicio.slice(0, 5) + m[3] + '-' + x);
+  const uteis = ds.filter(corDoDia).sort(); if (!uteis.length) return '';
+  const fim = uteis.at(-1), dentro = trip.dias.filter(d => d.d >= uteis[0] && (d.d < fim || d.d === uteis[0])).map(d => d.cor);
+  return dentro.sort((a, b) => dentro.filter(x => x === b).length - dentro.filter(x => x === a).length)[0];
+}
+const VOO = /^(\w+), (.+?) (\d{1,2}:\d\d), (.+?) (\d{1,2}:\d\d)(?: \((.+)\))?$/;
+const listaCampos = l => l.length ? `<dl>${l.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>` : '';
+function cartaoVoo([dia, v], cod) {
+  const [, voo, de, sai, para, chega, outro] = VOO.exec(v);
+  return `<div class="voo ${cor(corDoDia(`${trip.inicio.slice(0, 5)}${dia.slice(3)}-${dia.slice(0, 2)}`))}"><div class="cima"><span>${esc(voo)}</span><span>${esc(dia)}</span></div>
+  <div class="meio"><p><b>${esc(sai)}</b>${esc(de)}</p>${icone('plane', 30)}<p><b>${esc(chega)}</b>${esc(para)}${outro ? `<small>${esc(outro)}</small>` : ''}</p></div>${cod ? `<div class="pe"><span>Código</span><b>${esc(cod)}</b></div>` : ''}</div>`;
+}
+function reserva(r) {
+  const voos = r.campos.filter(c => VOO.test(c[1])), resto = r.campos.filter(c => !voos.includes(c));
+  const fim = `${r.n ? `<p class="suave">${esc(r.n)}</p>` : ''}${acoes(r)}`;
+  if (voos.length) {
+    const cod = resto.find(c => c[0] === 'Código')?.[1];
+    return `<div class="reserva"><h3>${esc(r.t)}</h3>${voos.map(v => cartaoVoo(v, cod)).join('')}${listaCampos(resto.filter(c => c[0] !== 'Código'))}${fim}</div>`;
+  }
+  const c = corDaReserva(r), ic = icoDe({ ...r, t: r.t + (r.campos.some(x => /^(Noites|Entrada)$/.test(x[0])) ? ' hotel' : '') }, 'ticket');
+  return `<div class="bloco ${cor(c)}"><div class="cab">${ic === 'bed-double' && COR[c] ? `<i class="mini">${cena(c)}</i>` : `<i class="ico">${icone(ic, 24)}</i>`}<div><h3>${esc(r.t)}</h3>${selo(r.s)}</div></div>${listaCampos(resto)}${fim}</div>`;
+}
 function telaReservas() {
-  return `<h1>Reservas</h1>` + [['c', 'Confirmadas'], ['r', 'A reservar']].map(([s, t]) => {
+  return `<div class="pagina"><h1>Reservas</h1>` + [['c', 'Confirmadas'], ['r', 'A reservar']].map(([s, t]) => {
     const l = trip.reservas.filter(r => r.s === s);
-    return l.length ? `<h2>${t}</h2>` + l.map(r => `<div class="bloco"><h3>${esc(r.t)}</h3><dl>${r.campos.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${r.n ? `<p class="suave">${esc(r.n)}</p>` : ''}${acoes(r)}</div>`).join('') : '';
-  }).join('');
+    return l.length ? `<h2>${t}</h2>${l.map(reserva).join('')}` : '';
+  }).join('') + '</div>';
 }
 
 function telaDocs() {
-  const linha = d => `<div class="linha"><button class="doc" data-doc="${esc(d.id)}"><span>${esc(d.nome)}${d.data ? `<small>${esc(dm(d.data))}${d.detalhe ? ' · ' + esc(d.detalhe) : ''}</small>` : ''}</span></button>${d.meu ? `<button data-apagar="${esc(d.id)}" aria-label="Apagar ${esc(d.nome)}">Apagar</button>` : ''}</div>`;
+  const linha = d => `<div class="linha"><button class="doc" data-doc="${esc(d.id)}"><i class="ico ${cor(corDoDia(d.data))}">${icone(icoDoc(d))}</i><span>${esc(d.nome)}${d.data ? `<small>${esc(dm(d.data))}${d.detalhe ? ' · ' + esc(d.detalhe) : ''}</small>` : ''}</span></button>${d.meu ? `<button data-apagar="${esc(d.id)}" aria-label="Apagar ${esc(d.nome)}">${icone('trash-2', 20)}</button>` : ''}</div>`;
   const pac = docs.filter(d => !d.meu), meus = docs.filter(d => d.meu);
-  return `<h1>Documentos</h1><p class="suave">Todos abrem sem internet.</p>${pac.map(linha).join('')}
+  return `<div class="pagina"><h1>Documentos</h1><p class="suave">Todos abrem sem internet.</p>${pac.map(linha).join('')}
   <h2>Adicionados neste aparelho</h2>${meus.map(linha).join('') || '<p class="suave">Guarde aqui cartões de embarque, bilhetes de trem e vouchers novos.</p>'}
-  <button data-acao="adicionar">Adicionar PDF ou imagem</button>`;
+  <button class="cheio" data-acao="adicionar">${icone('plus')}Adicionar PDF ou imagem</button></div>`;
 }
 
+const feitos = l => l.itens.filter(i => marcas[i.id]).length;
 function telaListas() {
   const off = navigator.serviceWorker?.controller;
-  return `<h1>Listas</h1><p class="suave">As marcações ficam só neste aparelho.</p>
-  ${trip.listas.map(l => { const n = l.itens.filter(i => marcas[i.id]).length; return `<h2>${esc(l.t)} <span class="suave" data-conta="${esc(l.t)}">${n}/${l.itens.length}</span></h2>${l.n ? `<p class="suave">${esc(l.n)}</p>` : ''}<div class="lista">${l.itens.map(i => `<label><input type="checkbox" data-marca="${esc(i.id)}"${marcas[i.id] ? ' checked' : ''}><span>${esc(i.t)}${i.n ? `<small>${esc(i.n)}</small>` : ''}</span></label>`).join('')}</div>`; }).join('')}
-  ${trip.gerais ? `<h2>Transporte: antes de sair</h2>${trip.gerais.map(n => `<details class="passo"><summary>${esc(trip.guias[n].t)}</summary>${guia(n)}</details>`).join('')}` : ''}
-  <h2>Úteis</h2>${trip.uteis.map(u => `<div class="bloco"><h3>${esc(u.t)}</h3><p style="font-size:15px">${esc(u.n)}</p>${u.tel ? `<div class="acoes"><a class="botao" href="tel:${esc(u.tel)}">Ligar ${esc(u.tel)}</a></div>` : acoes(u)}</div>`).join('')}
+  return `<div class="pagina"><h1>Listas</h1><p class="suave">As marcações ficam só neste aparelho.</p>
+  ${trip.listas.map(l => `<section class="bloco"><h2>${esc(l.t)}<span data-conta="${esc(l.t)}">${feitos(l)}/${l.itens.length}</span></h2><progress max="${l.itens.length}" value="${feitos(l)}" aria-label="Itens feitos"></progress>${l.n ? `<p class="suave">${esc(l.n)}</p>` : ''}<div class="lista">${l.itens.map(i => `<label><input type="checkbox" data-marca="${esc(i.id)}"${marcas[i.id] ? ' checked' : ''}><span>${esc(i.t)}${i.n ? `<small>${esc(i.n)}</small>` : ''}</span></label>`).join('')}</div></section>`).join('')}
+  ${trip.gerais ? `<h2>Transporte: antes de sair</h2>${trip.gerais.map(n => `<details class="passo solto"><summary>${esc(trip.guias[n].t)}${seta}</summary><div class="dentro">${guia(n)}</div></details>`).join('')}` : ''}
+  <h2>Úteis</h2>${trip.uteis.map(u => `<div class="bloco"><div class="cab"><i class="ico">${icone(icoDe(u, 'info'), 24)}</i><h3>${esc(u.t)}</h3></div><p>${esc(u.n)}</p>${u.tel ? `<div class="acoes"><a class="botao forte" href="tel:${esc(u.tel)}">${icone('phone', 19)}Ligar ${esc(u.tel)}</a></div>` : acoes(u)}</div>`).join('')}
   <h2>Este aparelho</h2><div class="bloco"><dl>
     <dt>Sem internet</dt><dd>${off ? 'Pronto' : 'Ainda não: feche e abra com internet'}</dd>
     <dt>Documentos</dt><dd>${docs.length} guardados</dd>
     <dt>Roteiro de</dt><dd>${esc(trip.versao.split('-').reverse().join('/'))}</dd></dl>
-    <div class="acoes"><button data-acao="importar">Atualizar arquivo da viagem</button><button data-acao="limpar">Apagar tudo</button></div></div>`;
+    <div class="acoes"><button data-acao="importar">${icone('refresh-cw', 19)}Atualizar arquivo da viagem</button><button data-acao="limpar">${icone('trash-2', 19)}Apagar tudo</button></div></div></div>`;
 }
 
 /* ---------- importar ---------- */
@@ -223,7 +292,7 @@ async function abrirDoc(id) {
   voltarPara = document.activeElement; zoom = 1;
   aberto = { d, arquivo: new File([d.bytes], d.nome + (d.mime === 'application/pdf' ? '.pdf' : ''), { type: d.mime }) };
   const pode = navigator.canShare?.({ files: [aberto.arquivo] });
-  $('#leitor').innerHTML = `<header><button data-acao="fechar">Fechar</button><strong>${esc(d.nome)}</strong><button data-acao="menos" aria-label="Diminuir">−</button><button data-acao="mais" aria-label="Aumentar">+</button>${pode ? '<button data-acao="enviar">Enviar</button>' : ''}</header><div id="paginas"></div>`;
+  $('#leitor').innerHTML = `<header><button data-acao="fechar" aria-label="Fechar">${icone('x')}</button><strong>${esc(d.nome)}</strong><button data-acao="menos" aria-label="Diminuir">${icone('minus')}</button><button data-acao="mais" aria-label="Aumentar">${icone('plus')}</button>${pode ? `<button data-acao="enviar" aria-label="Enviar">${icone('share')}</button>` : ''}</header><div id="paginas"></div>`;
   $('#leitor').hidden = false; document.body.style.overflow = 'hidden';
   $('#leitor button').focus({ preventScroll: true });
   history.pushState({ leitor: 1 }, '');
@@ -253,7 +322,7 @@ async function pintar() {
     }
   } catch (e) {
     if (minha !== rodada) return;
-    console.error(e); alvo.innerHTML = '<p style="color:#fff;padding:20px">Não consegui abrir este documento aqui. Toque em Enviar para abri-lo em outro aplicativo.</p>';
+    console.error(e); alvo.innerHTML = '<p style="color:#fff;padding:20px">Não consegui abrir este documento aqui. Toque no botão de compartilhar para abri-lo em outro aplicativo.</p>';
   }
 }
 function fecharDoc() {
@@ -269,15 +338,19 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && aberto) history.bac
 let confirmar = null;
 const doisToques = (b, chave, texto) => {
   if (confirmar === chave) { confirmar = null; return true; }
-  confirmar = chave; const antes = b.textContent; b.textContent = texto;
-  setTimeout(() => { if (confirmar === chave) confirmar = null; if (b.isConnected) b.textContent = antes; }, 4000);
+  confirmar = chave; const antes = b.innerHTML; b.textContent = texto;
+  setTimeout(() => { if (confirmar === chave) confirmar = null; if (b.isConnected) b.innerHTML = antes; }, 4000);
   return false;
 };
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
-  const { aba: a, dia, doc, acao, apagar } = b.dataset;
+  const { ir, aba: a, dia, doc, acao, apagar } = b.dataset;
   if (a) { aba = a; desenhar(); scrollTo(0, 0); }
-  else if (dia) { diaSel = dia; const x = $('.faixa').scrollLeft; desenhar(); $('.faixa').scrollLeft = x; $(`[data-dia="${dia}"]`).focus({ preventScroll: true }); }
+  else if (ir) {
+    const x = document.getElementById(ir); if (x.tagName === 'DETAILS') x.open = true;
+    x.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  else if (dia) { diaSel = dia; const x = $('.faixa').scrollLeft; desenhar(); const f = $('.faixa'), alvo = f.scrollLeft; f.scrollLeft = x; f.scrollTo({ left: alvo, behavior: 'smooth' }); $(`[data-dia="${dia}"]`).focus({ preventScroll: true }); }
   else if (doc) abrirDoc(doc).catch(() => aviso('Não consegui abrir o documento.'));
   else if (apagar) { if (doisToques(b, apagar, 'Confirmar')) { await tx(['docs'], 'readwrite', s => s.delete(apagar)); await carregar(); desenhar(); } }
   else if (acao === 'navegador') { usarNoNavegador = true; desenhar(); }
@@ -297,7 +370,7 @@ document.addEventListener('change', e => {
   if (t.dataset.marca) {
     marcas[t.dataset.marca] = t.checked; gravar('marcas', marcas).catch(() => aviso('A marcação não foi guardada.'));
     const l = trip.listas.find(x => x.itens.some(i => i.id === t.dataset.marca));
-    document.querySelectorAll('[data-conta]').forEach(s => { if (s.dataset.conta === l.t) s.textContent = `${l.itens.filter(i => marcas[i.id]).length}/${l.itens.length}`; });
+    document.querySelectorAll('[data-conta]').forEach(s => { if (s.dataset.conta === l.t) { s.textContent = `${feitos(l)}/${l.itens.length}`; s.closest('section').querySelector('progress').value = feitos(l); } });
   }
 });
 document.addEventListener('input', e => {

@@ -1,8 +1,9 @@
 // Guarda o aplicativo inteiro no aparelho. Mude VERSAO a cada publicação.
-const VERSAO = 'v4';
+const VERSAO = 'v5';
 const CACHE = 'guia-viagem-' + VERSAO;
-const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'pdf.js', 'pdf.worker.js',
+const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'cenas.js', 'icones.js', 'pdf.js', 'pdf.worker.js',
   'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
+  'fonts/gabarito.woff2', 'fonts/figtree.woff2',
   'fonts/LiberationSans-Regular.ttf', 'fonts/LiberationSans-Bold.ttf',
   'fonts/LiberationSans-Italic.ttf', 'fonts/LiberationSans-BoldItalic.ttf',
   'fonts/FoxitSymbol.pfb', 'fonts/FoxitDingbats.pfb'];
