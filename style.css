@@ -44,6 +44,16 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;st
 .traj svg{width:26px;height:26px;margin:0 auto;fill:none;stroke:var(--acao);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .traj h3{font-size:16px}.traj ol{margin:4px 0;padding-left:20px;font-size:15px;color:var(--suave)}.traj li{margin:3px 0}
 .traj .meta{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--tinta);align-items:center}.traj .meta a{padding:10px 0;margin:-10px 0;font-weight:600}
+.passo{margin-top:6px;border-top:1px solid var(--linha)}
+.passo summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;color:var(--acao);font-weight:600;cursor:pointer;list-style:none}
+.passo summary::-webkit-details-marker{display:none}
+.passo summary::after{content:"";width:9px;height:9px;margin:0 6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.passo[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+.passo summary:focus-visible{outline:3px solid var(--acao);outline-offset:2px;border-radius:6px}
+.passo p,.traj .passo p,.item .passo p{font-size:16px;color:var(--tinta);margin:8px 0}
+.passo ol,.passo ul,.traj .passo ol{font-size:16px;color:var(--tinta);padding-left:24px;margin:8px 0 12px}
+.passo li,.traj .passo li{margin:9px 0;padding-left:2px}
+.passo .plano{background:var(--faltaf);border-radius:10px;padding:10px 12px}
 .custo{display:grid;grid-template-columns:1fr auto;gap:14px;padding:12px 0;border-top:1px solid var(--linha)}
 .custo p{margin:4px 0 0;font-size:15px;color:var(--suave)}.custo small{display:block;color:var(--suave);font-size:14px}
 .valor{text-align:right;font-variant-numeric:tabular-nums;max-width:142px}

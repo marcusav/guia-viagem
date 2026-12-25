@@ -102,12 +102,17 @@ const TR = {
   onibus: ['Ônibus', '<rect x="4" y="5" width="16" height="12" rx="2.5"/><path d="M4 11.500h16M7.5 17v2M16.5 17v2M8 14.300h.01M16 14.300h.01"/>'],
   carro: ['Carro', '<path d="M4 16v-3.500l2-5.500h12l2 5.500V16zM4 12.500h16M7 16v2M17 16v2"/>'],
 };
-const atividade = i => `<div class="item"><time${/^\d/.test(i.h) ? '' : ' class="vago"'}>${esc(i.h)}</time><div><h3>${esc(i.t)}</h3><span class="st ${i.s in ST ? i.s : 'i'}">${ST[i.s] || ST.i}</span>${i.n ? `<p>${esc(i.n)}</p>` : ''}${acoes(i)}</div></div>`;
+const guia = n => {
+  const g = trip.guias?.[n]; if (!g) return '';
+  return g.b.map(([k, v]) => k === 'p' ? `<p${/^(Se algo falhar|Atenção|Limite)/.test(v) ? ' class="plano"' : ''}>${esc(v)}</p>` : k === 'ord' || k === 'ordered' ? `<ol>${v.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : Array.isArray(v) ? `<ul>${v.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p>${esc(v)}</p>`).join('');
+};
+const passoAPasso = i => trip.guias?.[i.g] ? `<details class="passo"><summary>Passo a passo</summary>${guia(i.g)}</details>` : '';
+const atividade = i => `<div class="item"><time${/^\d/.test(i.h) ? '' : ' class="vago"'}>${esc(i.h)}</time><div><h3>${esc(i.t)}</h3><span class="st ${i.s in ST ? i.s : 'i'}">${ST[i.s] || ST.i}</span>${i.n ? `<p>${esc(i.n)}</p>` : ''}${acoes(i)}${passoAPasso(i)}</div></div>`;
 function trajeto(i) {
   const [nome, ico] = TR[i.tr] || TR.trem, passos = i.como.split('; ');
   const custo = 'min' in i ? `${i.v} (${faixaRs(i.min, i.max)})` : i.v;
   const rota = i.de ? `<a target="_blank" rel="noopener" href="https://maps.apple.com/?saddr=${encodeURIComponent(i.de)}&daddr=${encodeURIComponent(i.para)}&dirflg=${i.tr === 'pe' ? 'w' : 'r'}">Ver rota</a>` : '';
-  return `<div class="item traj"><svg viewBox="0 0 24 24" role="img" aria-label="${nome}">${ico}</svg><div><h3>${esc(i.t)}</h3>${passos.length > 1 ? `<ol>${passos.map(p => `<li>${esc(p)}</li>`).join('')}</ol>` : `<p>${esc(passos[0])}</p>`}<p class="meta"><span>${esc(i.dur)}</span>${custo ? `<span>${esc(custo)}</span>` : ''}${rota}</p></div></div>`;
+  return `<div class="item traj"><svg viewBox="0 0 24 24" role="img" aria-label="${nome}">${ico}</svg><div><h3>${esc(i.t)}</h3>${passos.length > 1 ? `<ol>${passos.map(p => `<li>${esc(p)}</li>`).join('')}</ol>` : `<p>${esc(passos[0])}</p>`}<p class="meta"><span>${esc(i.dur)}</span>${custo ? `<span>${esc(custo)}</span>` : ''}${rota}</p>${passoAPasso(i)}</div></div>`;
 }
 
 function telaDias() {
@@ -122,7 +127,7 @@ function telaDias() {
   <h2 style="margin:0 0 14px;font-size:24px">${esc(fmt(d.d, { weekday: 'long' }).replace(/^./, c => c.toUpperCase()))}, ${esc(fmt(d.d, { day: 'numeric', month: 'long' }))}</h2>
   ${d.alerta ? `<div class="alerta">${esc(d.alerta)}</div>` : ''}
   ${d.itens.map(i => i.tr ? trajeto(i) : atividade(i)).join('')}
-  ${d.itens.some(i => i.tr) ? '<p class="suave">Linhas e tempos são estimativas. Confira a rota antes de sair. Valores para os três.</p>' : deslocamentos(d.d)}
+  ${d.itens.some(i => i.tr) ? '<p class="suave">Tempos com “cerca de”, saídas de rua e sentidos precisam ser conferidos no dia. Valores para os três.</p>' : deslocamentos(d.d)}
   <h2>Suas anotações</h2>
   <textarea data-nota="${esc(d.d)}" aria-label="Anotações do dia" placeholder="Ficam só neste aparelho">${esc(notas[d.d] || '')}</textarea>
   <p class="suave">Horários locais de cada cidade.</p>`;
@@ -167,6 +172,7 @@ function telaListas() {
   const off = navigator.serviceWorker?.controller;
   return `<h1>Listas</h1><p class="suave">As marcações ficam só neste aparelho.</p>
   ${trip.listas.map(l => { const n = l.itens.filter(i => marcas[i.id]).length; return `<h2>${esc(l.t)} <span class="suave" data-conta="${esc(l.t)}">${n}/${l.itens.length}</span></h2>${l.n ? `<p class="suave">${esc(l.n)}</p>` : ''}<div class="lista">${l.itens.map(i => `<label><input type="checkbox" data-marca="${esc(i.id)}"${marcas[i.id] ? ' checked' : ''}><span>${esc(i.t)}${i.n ? `<small>${esc(i.n)}</small>` : ''}</span></label>`).join('')}</div>`; }).join('')}
+  ${trip.gerais ? `<h2>Transporte: antes de sair</h2>${trip.gerais.map(n => `<details class="passo"><summary>${esc(trip.guias[n].t)}</summary>${guia(n)}</details>`).join('')}` : ''}
   <h2>Úteis</h2>${trip.uteis.map(u => `<div class="bloco"><h3>${esc(u.t)}</h3><p style="font-size:15px">${esc(u.n)}</p>${u.tel ? `<div class="acoes"><a class="botao" href="tel:${esc(u.tel)}">Ligar ${esc(u.tel)}</a></div>` : acoes(u)}</div>`).join('')}
   <h2>Este aparelho</h2><div class="bloco"><dl>
     <dt>Sem internet</dt><dd>${off ? 'Pronto' : 'Ainda não: feche e abra com internet'}</dd>
