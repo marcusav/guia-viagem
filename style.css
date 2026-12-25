@@ -33,7 +33,7 @@ button:active{opacity:.75}
 .capa{position:relative;height:calc(env(safe-area-inset-top) + 276px);color:#43101c}
 .capa.c-porto{color:#0c2a4a}.capa.c-paris{color:#1f0b33}.capa.c-alpes{color:#06303a}.capa.c-genebra{color:#4a2206}.capa.c-rio{color:#4a1720}
 .capa>svg{position:absolute;inset:auto 0 0;width:100%;height:276px}
-.capa:is(.c-alpes,.c-paris)>svg{bottom:-58px}.capa.c-genebra>svg{bottom:-32px}.capa{overflow:hidden}.capa>svg{-webkit-mask-image:linear-gradient(#0000,#000 34px);mask-image:linear-gradient(#0000,#000 34px)}
+.capa.c-alpes>svg{bottom:-58px}.capa.c-paris>svg{bottom:-100px;right:auto;width:calc(100% + 80px);height:372px}.capa.c-genebra>svg{bottom:-32px}.capa{overflow:hidden}.capa>svg{-webkit-mask-image:linear-gradient(#0000,#000 34px);mask-image:linear-gradient(#0000,#000 34px)}
 .capa>div{position:relative;padding:calc(env(safe-area-inset-top) + 20px) 22px 0}
 .capa h1{font-size:46px;line-height:1}.capa h1.longo{font-size:clamp(28px,9vw,35px)}
 .capa p{margin:0;font-weight:650}.capa .sobre{font-size:15px;margin-bottom:7px}.capa .sob{margin-top:6px}

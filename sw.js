@@ -1,5 +1,5 @@
 // Guarda o aplicativo inteiro no aparelho. Mude VERSAO a cada publicação.
-const VERSAO = 'v5';
+const VERSAO = 'v6';
 const CACHE = 'guia-viagem-' + VERSAO;
 const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'cenas.js', 'icones.js', 'pdf.js', 'pdf.worker.js',
   'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
