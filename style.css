@@ -125,3 +125,4 @@ nav button[aria-current]{color:#fff}nav button[aria-current] .ic{background:#fff
 #aviso{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 92px);max-width:480px;margin:auto;background:var(--tinta);color:var(--fundo);border-radius:16px;padding:13px 17px;z-index:30;font-size:16px}
 #aviso:empty{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.resultado{border:2px solid var(--t);margin:0 0 16px}.resultado ul{padding-left:20px;margin:12px 0}.resultado li{margin:5px 0}

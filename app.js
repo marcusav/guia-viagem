@@ -30,7 +30,7 @@ const ler = k => tx(['kv'], 'readonly', s => s.get(k));
 const gravar = (k, v) => tx(['kv'], 'readwrite', s => s.put(v, k));
 
 /* ---------- estado ---------- */
-let trip, docs = [], marcas = {}, notas = {}, aba = 'dias', diaSel = null, usarNoNavegador = false;
+let trip, importado, importando = false, resultado = null, docs = [], marcas = {}, notas = {}, aba = 'dias', diaSel = null, usarNoNavegador = false;
 const instalado = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const ehIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -39,10 +39,10 @@ const fmt = (iso, o) => data(iso).toLocaleDateString('pt-BR', o);
 const dm = iso => iso.slice(8) + '/' + iso.slice(5, 7);
 
 let avisoT;
-function aviso(t) { $('#aviso').textContent = t; clearTimeout(avisoT); avisoT = setTimeout(() => $('#aviso').textContent = '', 5000); }
+function aviso(t, fica) { $('#aviso').textContent = t; clearTimeout(avisoT); if (!fica) avisoT = setTimeout(() => $('#aviso').textContent = '', 5000); }
 
 async function carregar() {
-  trip = await ler('trip'); marcas = await ler('marcas') || {}; notas = await ler('notas') || {};
+  trip = await ler('trip'); marcas = await ler('marcas') || {}; notas = await ler('notas') || {}; importado = await ler('importado');
   docs = ((await tx(['docs'], 'readonly', s => s.getAll())) || []).map(({ bytes, ...d }) => d)
     .sort((a, b) => (a.data || '9').localeCompare(b.data || '9') || a.nome.localeCompare(b.nome));
 }
@@ -65,6 +65,7 @@ function desenhar() {
   $('#abas').innerHTML = Object.keys(NOMES).filter(k => k !== 'custos' || trip.custos).map(k =>
     `<button data-aba="${k}"${k === aba ? ' aria-current="page"' : ''}>${icone(ICO[k], 23)}${NOMES[k]}</button>`).join('');
   $('#tela').innerHTML = { dias: telaDias, reservas: telaReservas, custos: telaCustos, docs: telaDocs, listas: telaListas }[aba]();
+  if (aba === 'listas') globalThis.caches?.keys().then(k => { const v = $('[data-versao]'); if (v) v.textContent = 'Versão ' + (k.filter(x => x.startsWith('guia-viagem-v')).map(x => +x.slice(13)).sort((a, b) => b - a)[0] || 'sem internet pendente'); });
   if (aba === 'dias') {
     const f = $('.faixa'), b = f.querySelector('[aria-current]');
     if (b) f.scrollLeft = b.offsetLeft - f.offsetLeft - f.clientWidth / 2 + 25;
@@ -161,6 +162,7 @@ function telaDias() {
   return `${capa(d.cor, d.cidade, `${esc(trip.titulo)} · ${esc(topo)}`, esc(dataLonga))}
   <div class="folha ${cor(d.cor)}">
   <div class="faixa">${ds.map(x => `<button class="${cor(x.cor)}" data-dia="${esc(x.d)}"${x.d === diaSel ? ' aria-current="date"' : ''} aria-label="${esc(fmt(x.d, { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + x.cidade)}">${esc(fmt(x.d, { weekday: 'short' }).replace('.', ''))}<b>${+x.d.slice(8)}</b></button>`).join('')}</div>
+  ${resultado ? `<section class="bloco resultado" role="status"><div class="cab"><i class="ico">${icone('refresh-cw', 24)}</i><h3>${esc(resultado.t)}</h3></div><ul>${resultado.l.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button data-acao="ok">Entendi</button></section>` : ''}
   ${destaque(d)}
   ${d.alerta ? `<div class="alerta">${icone('info')}<span>${esc(d.alerta)}</span></div>` : ''}
   <div class="linhadia">${d.itens.map((i, n) => i.tr ? trajeto(i, n) : atividade(i).replace('<div ', `<div id="item-${n}" `)).join('')}</div>
@@ -228,10 +230,16 @@ function telaReservas() {
   }).join('') + '</div>';
 }
 
+const quando = ms => new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const cartaoArquivo = () => `<div class="bloco"><div class="cab"><i class="ico">${icone('refresh-cw', 24)}</i><h3>Arquivo da viagem</h3></div>
+  <dl>${importado ? `<dt>Carregado</dt><dd>${esc(importado.nome)}</dd><dt>Quando</dt><dd>${esc(quando(importado.em))}</dd>` : `<dt>Roteiro de</dt><dd>${esc(trip.versao.split('-').reverse().join('/'))}</dd>`}<dt>Documentos</dt><dd>${docs.filter(d => !d.meu).length} da viagem${docs.some(d => d.meu) ? ` e ${docs.filter(d => d.meu).length} seus` : ''}</dd></dl>
+  <p class="suave">Salvar um arquivo novo no app Arquivos não basta. Toque no botão e escolha o arquivo.</p>
+  <button class="cheio" data-acao="importar">${icone('upload')}Escolher arquivo novo</button></div>`;
 function telaDocs() {
   const linha = d => `<div class="linha"><button class="doc" data-doc="${esc(d.id)}"><i class="ico ${cor(corDoDia(d.data))}">${icone(icoDoc(d))}</i><span>${esc(d.nome)}${d.data ? `<small>${esc(dm(d.data))}${d.detalhe ? ' · ' + esc(d.detalhe) : ''}</small>` : ''}</span></button>${d.meu ? `<button data-apagar="${esc(d.id)}" aria-label="Apagar ${esc(d.nome)}">${icone('trash-2', 20)}</button>` : ''}</div>`;
   const pac = docs.filter(d => !d.meu), meus = docs.filter(d => d.meu);
   return `<div class="pagina"><h1>Documentos</h1><p class="suave">Todos abrem sem internet.</p>${pac.map(linha).join('')}
+  <h2>Atualizar a viagem</h2>${cartaoArquivo()}
   <h2>Adicionados neste aparelho</h2>${meus.map(linha).join('') || '<p class="suave">Guarde aqui cartões de embarque, bilhetes de trem e vouchers novos.</p>'}
   <button class="cheio" data-acao="adicionar">${icone('plus')}Adicionar PDF ou imagem</button></div>`;
 }
@@ -243,31 +251,47 @@ function telaListas() {
   ${trip.listas.map(l => `<section class="bloco"><h2>${esc(l.t)}<span data-conta="${esc(l.t)}">${feitos(l)}/${l.itens.length}</span></h2><progress max="${l.itens.length}" value="${feitos(l)}" aria-label="Itens feitos"></progress>${l.n ? `<p class="suave">${esc(l.n)}</p>` : ''}<div class="lista">${l.itens.map(i => `<label><input type="checkbox" data-marca="${esc(i.id)}"${marcas[i.id] ? ' checked' : ''}><span>${esc(i.t)}${i.n ? `<small>${esc(i.n)}</small>` : ''}</span></label>`).join('')}</div></section>`).join('')}
   ${trip.gerais ? `<h2>Transporte: antes de sair</h2>${trip.gerais.map(n => `<details class="passo solto"><summary>${esc(trip.guias[n].t)}${seta}</summary><div class="dentro">${guia(n)}</div></details>`).join('')}` : ''}
   <h2>Úteis</h2>${trip.uteis.map(u => `<div class="bloco"><div class="cab"><i class="ico">${icone(icoDe(u, 'info'), 24)}</i><h3>${esc(u.t)}</h3></div><p>${esc(u.n)}</p>${u.tel ? `<div class="acoes"><a class="botao forte" href="tel:${esc(u.tel)}">${icone('phone', 19)}Ligar ${esc(u.tel)}</a></div>` : acoes(u)}</div>`).join('')}
-  <h2>Este aparelho</h2><div class="bloco"><dl>
+  <h2>Este aparelho</h2>${cartaoArquivo()}<div class="bloco"><dl>
     <dt>Sem internet</dt><dd>${off ? 'Pronto' : 'Ainda não: feche e abra com internet'}</dd>
-    <dt>Documentos</dt><dd>${docs.length} guardados</dd>
-    <dt>Roteiro de</dt><dd>${esc(trip.versao.split('-').reverse().join('/'))}</dd></dl>
-    <div class="acoes"><button data-acao="importar">${icone('refresh-cw', 19)}Atualizar arquivo da viagem</button><button data-acao="limpar">${icone('trash-2', 19)}Apagar tudo</button></div></div></div>`;
+    <dt>Aplicativo</dt><dd data-versao>…</dd></dl>
+    <div class="acoes"><button data-acao="limpar">${icone('trash-2', 19)}Apagar tudo</button></div></div></div>`;
 }
 
 /* ---------- importar ---------- */
 const deB64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+// Diz o que mudou em relação ao que já estava no aparelho.
+function comparar(velho, docsVelhos, novo, docsNovos) {
+  if (!velho) return { t: 'Tudo pronto', l: [`${novo.dias.length} dias e ${docsNovos.length} documentos guardados`] };
+  const antes = new Set(docsVelhos.map(d => d.id)), conf = t => new Set(t.reservas.filter(r => r.s === 'c').map(r => r.t));
+  const cv = conf(velho), l = [
+    ...docsNovos.filter(d => !antes.has(d.id)).map(d => `Documento novo: ${d.nome}`),
+    ...[...conf(novo)].filter(t => !cv.has(t)).map(t => `Reserva confirmada: ${t}`)];
+  const total = t => t.custos ? soma([...t.custos.locais, ...t.custos.entre]) : '';
+  if (total(velho) !== total(novo)) l.push(`Transporte: ${total(novo)}, antes ${total(velho)}`);
+  const txt = d => JSON.stringify(d, (k, v) => k === 'g' ? undefined : v); // g é só a posição do passo a passo
+  const dias = novo.dias.filter(d => txt(d) !== txt(velho.dias.find(x => x.d === d.d))).map(d => dm(d.d));
+  if (dias.length) l.push(`Dias alterados: ${dias.join(', ')}`);
+  if (l.length || JSON.stringify(velho) !== JSON.stringify(novo)) return { t: 'Arquivo da viagem atualizado', l: l.length ? l : ['Pequenos ajustes de texto'] };
+  return { t: 'Nada mudou', l: ['O arquivo escolhido é igual ao que já estava aqui. Confira se você escolheu o mais novo.'] };
+}
 async function importarPacote(f) {
   let p;
-  try { p = JSON.parse(await f.text()); } catch { return aviso('Este não é o arquivo da viagem. Procure o que termina em .json.'); }
-  if (p?.tipo !== 'guia-viagem' || !Array.isArray(p.trip?.dias) || !Array.isArray(p.docs)) return aviso('Este arquivo não tem o roteiro da viagem.');
+  importando = true; aviso('Lendo o arquivo…', true);
   try {
+    try { p = JSON.parse(await f.text()); } catch { return aviso(`Não consegui ler “${f.name}”. Escolha o arquivo da viagem, que termina em .json.`, true); }
+    if (p?.tipo !== 'guia-viagem' || !Array.isArray(p.trip?.dias) || !Array.isArray(p.docs)) return aviso(`“${f.name}” não tem o roteiro da viagem.`, true);
     const novos = p.docs.map(({ b64, ...d }) => ({ ...d, bytes: deB64(b64) }));
+    const res = comparar(trip, docs, p.trip, novos);
     // Uma transação só: se algo falhar, a versão anterior continua intacta.
     await tx(['kv', 'docs'], 'readwrite', (kv, ds) => {
-      kv.put(p.trip, 'trip');
+      kv.put(p.trip, 'trip'); kv.put({ nome: f.name, em: Date.now() }, 'importado');
       docs.filter(d => !d.meu).forEach(d => ds.delete(d.id));
       novos.forEach(d => ds.put(d));
     });
     await carregar(); navigator.storage?.persist?.().catch(() => { });
-    aba = 'dias'; desenhar(); scrollTo(0, 0);
-    aviso(`Pronto: ${trip.dias.length} dias e ${novos.length} documentos guardados.`);
-  } catch (e) { console.error(e); aviso('Não consegui guardar. Libere espaço no iPhone e tente de novo.'); }
+    aviso(''); resultado = res; aba = 'dias'; desenhar(); scrollTo(0, 0);
+  } catch (e) { console.error(e); aviso('Não consegui guardar. Libere espaço no iPhone e tente de novo.', true); }
+  finally { importando = false; }
 }
 async function adicionarDocs(fs) {
   let n = 0;
@@ -343,6 +367,7 @@ const doisToques = (b, chave, texto) => {
   return false;
 };
 document.addEventListener('click', async e => {
+  if ($('#aviso').textContent && !importando) aviso('');
   const b = e.target.closest('button'); if (!b) return;
   const { ir, aba: a, dia, doc, acao, apagar } = b.dataset;
   if (a) { aba = a; desenhar(); scrollTo(0, 0); }
@@ -354,6 +379,7 @@ document.addEventListener('click', async e => {
   else if (doc) abrirDoc(doc).catch(() => aviso('Não consegui abrir o documento.'));
   else if (apagar) { if (doisToques(b, apagar, 'Confirmar')) { await tx(['docs'], 'readwrite', s => s.delete(apagar)); await carregar(); desenhar(); } }
   else if (acao === 'navegador') { usarNoNavegador = true; desenhar(); }
+  else if (acao === 'ok') { resultado = null; desenhar(); }
   else if (acao === 'importar') $('#arqPacote').click();
   else if (acao === 'adicionar') $('#arqDoc').click();
   else if (acao === 'fechar') history.back();
@@ -365,7 +391,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'arqPacote' && t.files[0]) { importarPacote(t.files[0]); t.value = ''; }
+  if (t.id === 'arqPacote' && t.files[0]) importarPacote(t.files[0]).finally(() => { t.value = ''; });
   if (t.id === 'arqDoc' && t.files.length) { adicionarDocs([...t.files]); t.value = ''; }
   if (t.dataset.marca) {
     marcas[t.dataset.marca] = t.checked; gravar('marcas', marcas).catch(() => aviso('A marcação não foi guardada.'));
@@ -385,9 +411,16 @@ document.addEventListener('visibilitychange', () => {
 
 if ('serviceWorker' in navigator) {
   const tinha = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(e => console.error(e));
+  let reg, ultima = Date.now();
+  navigator.serviceWorker.register('sw.js').then(r => { reg = r; return navigator.onLine && r.update(); }).catch(e => console.error(e));
+  // No iPhone o aplicativo volta da memória sem recarregar: procura versão nova também nessa hora.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && reg && navigator.onLine && Date.now() - ultima > 60000) { ultima = Date.now(); reg.update().catch(() => { }); }
+  });
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (tinha) aviso('Há uma versão nova. Feche e abra o aplicativo.');
+    const ocupado = aberto || importando || resultado || document.activeElement?.matches('textarea');
+    if (tinha && !ocupado) location.reload();
+    else if (tinha) aviso('Há uma versão nova. Feche e abra o aplicativo.');
     else if (trip && aba === 'listas') desenhar();
   });
 }
