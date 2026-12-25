@@ -212,7 +212,7 @@ const eu = v => (v < 0 ? '−' : '') + '€' + Math.round(Math.abs(v)).toLocaleS
 const faixaEu = (a, b) => Math.round(a) === Math.round(b) ? eu(a) : `${eu(a)} a ${eu(b).replace('€', '')}`;
 const emEuro = (v, m) => v * trip.desembolso.cambio[m] / trip.desembolso.cambio.EUR;
 const inicioCaixa = () => caixa.inicio ?? trip.desembolso.base;
-const naCarteira = i => i.quando !== 'pago' && (caixa.incl[i.id] ?? i.quando === 'viagem');
+const naCarteira = i => i.cat === 'ingressos' && i.quando !== 'pago' ? caixa.incl[i.id] ?? i.quando === 'viagem' : i.quando === 'viagem';
 const somaEu = (l, k) => l.reduce((t, i) => t + emEuro(i[k], i.moeda), 0);
 const gastoEu = l => l.reduce((t, x) => t + emEuro(x.v, x.m), 0);
 const guardarCaixa = () => gravar('caixa', caixa).catch(() => aviso('O gasto não foi guardado. Tente de novo.', true));
@@ -234,14 +234,14 @@ const BASE = { oficial: 'Fonte oficial', secundaria: 'Fonte secundária', estima
 const linhaPrev = (i, troca) => `<div class="previsto"><i class="ico">${icone(i.cat === 'transporte' ? icoDe({ t: i.t + ' ' + (i.n || '') }, 'train-front') : CAT[i.cat]?.[1] || 'coins')}</i><div><b>${esc(i.t)}</b><small>${i.link ? `<a target="_blank" rel="noopener" href="${esc(web(i.link))}">${BASE[i.base]}</a>` : BASE[i.base] || ''}${i.n ? ' · ' + esc(i.n) : ''}</small></div><span><b>${valorPrev(i)}</b>${i.moeda !== 'EUR' && !i.vt ? `<small>${faixaEu(emEuro(i.min, i.moeda), emEuro(i.max, i.moeda))}</small>` : ''}</span>${troca ? `<label><input type="checkbox" data-incl="${esc(i.id)}"${naCarteira(i) ? ' checked' : ''}><span>Pagar com os ${eu(inicioCaixa())}</span></label>` : ''}</div>`;
 function telaCaixa() {
   const p = projetar(), D = trip.desembolso, ini = inicioCaixa(), falta = p.min < 0;
-  const antes = D.itens.filter(i => i.quando === 'antes' || (i.quando === 'viagem' && i.cat === 'ingressos')), pagos = D.itens.filter(i => i.quando === 'pago'), foraL = caixa.l.filter(x => x.fora);
+  const ingr = D.itens.filter(i => i.quando !== 'pago' && i.cat === 'ingressos'), longe = D.itens.filter(i => i.quando === 'antes' && i.cat !== 'ingressos'), pagos = D.itens.filter(i => i.quando === 'pago'), foraL = caixa.l.filter(x => x.fora);
   const cats = Object.keys(CAT).map(k => { const l = D.itens.filter(i => i.cat === k && naCarteira(i)); return { k, mn: somaEu(l, 'min'), mx: somaEu(l, 'max'), g: gastoEu(caixa.l.filter(x => x.cat === k && !x.fora)) }; }).filter(c => c.mx || c.g);
   const maior = Math.max(1, ...cats.map(c => Math.max(c.mx, c.g)));
   const pc = v => Math.max(0, Math.min(100, v / ini * 100));
   return `<div class="pagina segue">
   <section class="saldo"><small>Saldo na carteira</small><p>${din(p.agora)}</p><small>de ${eu(ini)} levados, cerca de ${rs(p.agora * D.cambio.EUR)}</small>
     <div class="barra" aria-hidden="true"><i class="g" style="width:${pc(p.gasto)}%"></i><i class="f" style="width:${pc(p.agora - p.min)}%"></i></div>
-    <dl><div><dt>Gasto</dt><dd>${eu(p.gasto)}</dd></div><div><dt>Ainda previsto</dt><dd>${faixaEu(p.agora - p.max, p.agora - p.min)}</dd></div><div><dt>${p.max < 0 ? 'Falta' : 'Sobra'}</dt><dd>${p.max < 0 ? faixaEu(-p.max, -p.min) : `${eu(p.min)} a ${eu(p.max)}`}</dd></div></dl>
+    <dl><div><dt>Gasto</dt><dd>${eu(p.gasto)}</dd></div><div><dt>Ainda previsto</dt><dd>${faixaEu(p.agora - p.max, p.agora - p.min)}</dd></div><div><dt>${p.max < 0 ? 'Falta' : p.min < 0 ? 'Saldo final' : 'Sobra'}</dt><dd>${p.max < 0 ? faixaEu(-p.max, -p.min) : `${eu(p.min)} a ${eu(p.max)}`}</dd></div></dl>
     <button data-acao="lancar">${icone('plus')}Lançar gasto</button></section>
   ${falta ? `<div class="alerta">${icone('info')}<span>${p.max < 0 ? 'O previsto passa do valor levado.' : 'No valor máximo, o previsto passa do valor levado.'}</span></div>` : ''}
   <h2>Dia a dia</h2><p class="suave">O saldo ao lado supõe o valor máximo previsto.</p>
@@ -249,8 +249,11 @@ function telaCaixa() {
     ${l.length ? `<h4>Lançado</h4>${l.map(linhaGasto).join('')}` : ''}${x.prev.length ? `<h4>Previsto</h4>${x.prev.map(i => linhaPrev(i)).join('')}` : ''}
     <button data-acao="lancar" data-no="${esc(x.d)}">${icone('plus', 19)}Lançar neste dia</button></div></details>`; }).join('')}
   ${cats.length ? `<h2>Por categoria</h2><div class="bloco">${cats.map(c => `<div class="cat"><i class="ico">${icone(CAT[c.k][1])}</i><div><b>${CAT[c.k][0]}</b><s><i style="width:${Math.min(c.mx, maior) / maior * 100}%"></i><u style="width:${Math.min(c.g, maior) / maior * 100}%"></u></s></div><span><b>${eu(c.g)}</b><small>de ${faixaEu(c.mn, c.mx)}</small></span></div>`).join('')}</div>` : ''}
-  ${antes.length ? `<h2>Ingressos e trechos longos</h2><p class="suave">Marcado sai dos ${eu(ini)}. Desmarcado é compra no cartão, à parte: ${faixaEu(somaEu(antes.filter(i => !naCarteira(i)), 'min'), somaEu(antes.filter(i => !naCarteira(i)), 'max'))}.</p><div class="bloco">${antes.map(i => linhaPrev(i, true)).join('')}</div>` : ''}
-  ${pagos.length ? `<h2>Já pago</h2><div class="bloco">${pagos.map(i => linhaPrev(i)).join('')}</div>` : ''}
+  ${ingr.length ? `<h2>Ingressos</h2><p class="suave">Marcado sai dos ${eu(ini)}: ${faixaEu(somaEu(ingr.filter(naCarteira), 'min'), somaEu(ingr.filter(naCarteira), 'max'))}. Desmarcado é pago à parte, no cartão: ${faixaEu(somaEu(ingr.filter(i => !naCarteira(i)), 'min'), somaEu(ingr.filter(i => !naCarteira(i)), 'max'))}.</p>
+  <div class="acoes"><button data-todos="1">${icone('check', 19)}Marcar todos</button><button data-todos="">${icone('x', 19)}Desmarcar todos</button></div>
+  <div class="bloco">${ingr.map(i => linhaPrev(i, true)).join('')}</div>` : ''}
+  ${longe.length ? `<h2>Viagens entre cidades</h2><p class="suave">Pagas à parte, fora dos ${eu(ini)}: ${faixaEu(somaEu(longe, 'min'), somaEu(longe, 'max'))}.</p><div class="bloco">${longe.map(i => linhaPrev(i)).join('')}</div>` : ''}
+  ${pagos.length ? `<h2>Já pago, fora da conta</h2><div class="bloco">${pagos.map(i => linhaPrev(i)).join('')}</div>` : ''}
   ${foraL.length ? `<p class="suave">Lançado fora da carteira: ${din(gastoEu(foraL))}.</p>` : ''}
   <h2>Ajustes</h2><div class="bloco"><label class="campo">Valor levado, em euros<input id="cxInicio" inputmode="decimal" value="${esc(n2(ini))}"></label>
     <p class="suave">Câmbio usado: £1 = ${din(emEuro(1, 'GBP'))}, CHF 1 = ${din(emEuro(1, 'CHF'))} e €1 = ${din(D.cambio.EUR, 'BRL')}. Tarifas do cartão e IOF ficam fora.</p>
@@ -481,6 +484,10 @@ document.addEventListener('click', async e => {
   else if (apagar) { if (doisToques(b, apagar, 'Confirmar')) { await tx(['docs'], 'readwrite', s => s.delete(apagar)); await carregar(); desenhar(); } }
   else if (acao === 'navegador') { usarNoNavegador = true; desenhar(); }
   else if (b.dataset.sub) { subCusto = b.dataset.sub; desenhar(); $(`[data-sub=${subCusto}]`).focus({ preventScroll: true }); }
+  else if ('todos' in b.dataset) {
+    trip.desembolso.itens.filter(i => i.cat === 'ingressos').forEach(i => { caixa.incl[i.id] = !!b.dataset.todos; });
+    await guardarCaixa(); redesenharCaixa(); aviso(b.dataset.todos ? 'Todos os ingressos saem do dinheiro levado.' : 'Ingressos pagos à parte.');
+  }
   else if (b.dataset.editar) abrirGasto(caixa.l.find(x => x.id === b.dataset.editar));
   else if (acao === 'lancar') abrirGasto(null, b.dataset.no);
   else if (acao === 'fecharGasto') $('#gasto').close();
