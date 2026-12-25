@@ -38,6 +38,12 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;st
 .bloco{background:var(--papel);border:1px solid var(--linha);border-radius:14px;padding:15px;margin:10px 0}
 .bloco dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:10px 0 0;font-size:15px}
 .bloco dt{color:var(--suave)}.bloco dd{margin:0;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+/* trajeto: ligação entre duas atividades */
+.traj{border-top:0;margin:0 0 6px;padding:10px 12px 10px 0;background:color-mix(in srgb,var(--acao) 8%,transparent);border-radius:12px}
+.item+.traj{margin-top:0}.traj+.item:not(.traj){border-top:0}
+.traj svg{width:26px;height:26px;margin:0 auto;fill:none;stroke:var(--acao);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.traj h3{font-size:16px}.traj ol{margin:4px 0;padding-left:20px;font-size:15px;color:var(--suave)}.traj li{margin:3px 0}
+.traj .meta{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--tinta);align-items:center}.traj .meta a{padding:10px 0;margin:-10px 0;font-weight:600}
 .custo{display:grid;grid-template-columns:1fr auto;gap:14px;padding:12px 0;border-top:1px solid var(--linha)}
 .custo p{margin:4px 0 0;font-size:15px;color:var(--suave)}.custo small{display:block;color:var(--suave);font-size:14px}
 .valor{text-align:right;font-variant-numeric:tabular-nums;max-width:142px}
